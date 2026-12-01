@@ -1,0 +1,85 @@
+name: Build images
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    name: Build and smoke test (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            system: x86_64-linux
+            runner: ubuntu-24.04
+          - arch: arm64
+            system: aarch64-linux
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      ARCH: ${{ matrix.arch }}
+      SYSTEM: ${{ matrix.system }}
+      SMOKE_LOG_DIR: .build/smoke-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require release tags on main
+        if: github.ref_type == 'tag'
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        with:
+          determinate: false
+          kvm: false
+
+      - name: Run existing flake checks
+        run: nix build --no-link --print-build-logs ".#checks.$SYSTEM.startup" ".#checks.$SYSTEM.updater"
+
+      - name: Build and load image
+        id: image
+        run: |
+          archive="$RUNNER_TEMP/unifi-os-server-$ARCH.tar.gz"
+          nix build --print-build-logs ".#image-$ARCH" --out-link "$archive"
+          image="unifi-os-server:$(nix eval --raw ".#image-$ARCH.imageTag")"
+          docker load --input "$archive"
+          test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+
+      - name: Check boot and HTTPS endpoints
+        timeout-minutes: 25
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: nix develop --command bash tests/smoke.sh "$IMAGE"
+
+      - name: Upload release archive
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/unifi-os-server-${{ matrix.arch }}.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - name: Upload boot diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-${{ matrix.arch }}
+          path: ${{ env.SMOKE_LOG_DIR }}
+          retention-days: 7
+          if-no-files-found: ignore

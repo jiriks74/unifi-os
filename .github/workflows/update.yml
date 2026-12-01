@@ -1,0 +1,53 @@
+name: Update installer pins
+
+on:
+  schedule:
+    - cron: '0 15 * * 5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: update-installer-pins
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      UPDATE_BRANCH: automation/update-unifi-os-server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        with:
+          determinate: false
+          kvm: false
+      - name: Update both installer pins
+        run: nix run .#update
+      - name: Create or update pull request
+        id: pr
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          branch: ${{ env.UPDATE_BRANCH }}
+          base: main
+          add-paths: image.nix
+          delete-branch: true
+          commit-message: 'chore: update UniFi OS Server installer pins'
+          title: 'chore: update UniFi OS Server installer pins'
+          body: |
+            Update both Linux installers from Ubiquiti's stable firmware metadata.
+            The updater verifies each download against its published SHA-256 checksum.
+
+            Review the vendor release notes and migration requirements before merging.
+      - name: Run image checks on the update branch
+        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref "$UPDATE_BRANCH"

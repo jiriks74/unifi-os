@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: images
+      - name: Prepare release assets
+        run: |
+          mkdir release-assets
+          for arch in amd64 arm64; do
+            mv "images/image-$arch/unifi-os-server-$arch.tar.gz" \
+              "release-assets/unifi-os-server-$GITHUB_REF_NAME-$arch.tar.gz"
+          done
+      - name: Checksum release archives
+        working-directory: release-assets
+        run: sha256sum ./*.tar.gz > SHA256SUMS
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        with:
+          determinate: false
+          kvm: false
+      - name: Generate release notes
+        run: nix run --inputs-from . nixpkgs#git-cliff -- --current --strip all --output release-notes.md
+      - name: Publish images to GHCR
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME"
+          printf '%s' "$GHCR_TOKEN" | podman login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          podman manifest create "$image"
+          for arch in amd64 arm64; do
+            podman manifest add "$image" \
+              "docker-archive:release-assets/unifi-os-server-$GITHUB_REF_NAME-$arch.tar.gz"
+          done
+          podman manifest push --all "$image" "docker://$image"
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          body_path: release-notes.md
+          files: release-assets/*
+          fail_on_unmatched_files: true

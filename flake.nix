@@ -51,6 +51,26 @@
           meta.description = "Update both UniFi OS Server installer pins";
         };
       });
+      devShells = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          default = pkgs.mkShellNoCC {
+            packages = with pkgs; [
+              actionlint
+              curl
+              docker-compose
+              git-cliff
+              jq
+              nix
+              nixfmt
+              shellcheck
+            ];
+          };
+        }
+      );
       checks = forAllSystems (
         system:
         let
