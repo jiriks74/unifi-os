@@ -1,6 +1,6 @@
 services:
   unifi-os-server:
-    image: "${UNIFI_IMAGE:-unifi-os-server:5.1.42-amd64}"
+    image: "${UNIFI_IMAGE:-ghcr.io/jiriks74/unify-os:v5.1.42}"
     cgroup: host
     restart: unless-stopped
     cap_add:

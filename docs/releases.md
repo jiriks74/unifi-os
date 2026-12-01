@@ -1,0 +1,153 @@
+# CI and releases
+
+The workflows assume `main` as the default branch. Releases use
+`vMAJOR.MINOR.PATCH` tags that follow the UniFi OS Server installer version in
+[image.nix](../image.nix) as closely as possible. The first release is `v5.1.42`.
+
+## Configure the repository
+
+Before the first release:
+
+1. Enable GitHub Actions and **Allow GitHub Actions to create and approve pull
+   requests** under Settings > Actions > General.
+2. Configure branch protection for `main`. The build checks are
+   `Build and smoke test (amd64)` and `Build and smoke test (arm64)`.
+3. Restrict who can create or change release tags. The workflow checks that the
+   tagged commit belongs to `main`, but repository rules must control who can
+   change the workflows and push tags.
+
+CI uses GitHub's generated `GITHUB_TOKEN`; no PAT or registry secret is needed.
+Its permissions are scoped by workflow/job:
+
+| Workflow/job      | Write permissions                      | Purpose                                   |
+| ----------------- | -------------------------------------- | ----------------------------------------- |
+| Installer updater | `contents`, `pull-requests`, `actions` | Push pins, maintain a PR, dispatch checks |
+| Image build/test  | None; `contents: read` only            | Build and test the selected commit        |
+| Release publisher | `contents`, `packages`                 | Publish GitHub assets and GHCR images     |
+
+Under normal fork settings, GitHub restricts fork PR tokens to read-only access
+and withholds repository secrets. Keep write-token and secret access disabled
+for untrusted forks. Repository writers can alter workflows and request write
+permissions; YAML restrictions alone do not isolate publishing from them.
+
+### GHCR access
+
+The image name is `ghcr.io/jiriks74/unify-os`, matching the
+[GitHub repository](https://github.com/jiriks74/unify-os). First publication using `GITHUB_TOKEN`
+automatically links the package to the workflow repository.
+
+New GHCR packages default to private. Change visibility to **Public** for
+anonymous pulls. For an existing package, connect it to this repository and
+grant its workflows write access. See
+[GHCR publishing and access](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#pushing-container-images).
+
+## Publish a release
+
+Update the default image tag in [docker-compose.yaml](../docker-compose.yaml)
+to the intended release, then review and merge the changes into `main`.
+The initial default is `ghcr.io/jiriks74/unify-os:v5.1.42`; that tag must
+be published before the default image can be pulled.
+
+From the commit you want to release, create and push a new tag. For example:
+
+```bash
+git tag v5.1.42
+git push origin v5.1.42
+```
+
+[release.yml](../.github/workflows/release.yml) accepts numeric
+`vMAJOR.MINOR.PATCH` tags and requires the tagged commit to be an ancestor of
+`origin/main`. It invokes the shared build workflow, then publishes only after
+both architectures pass.
+
+For `v5.1.42`, the outputs are:
+
+- GHCR image `ghcr.io/jiriks74/unify-os:v5.1.42`, containing amd64 and arm64.
+  Platform images are uploaded as components of the manifest; no
+  architecture-specific or `latest` registry tags are created.
+- GitHub Release assets `unifi-os-server-v5.1.42-amd64.tar.gz`,
+  `unifi-os-server-v5.1.42-arm64.tar.gz`, and `SHA256SUMS`.
+
+Release notes use the locked Nixpkgs `git-cliff` with upstream defaults. Use
+Conventional Commit messages; non-conventional messages are omitted from the
+notes. The maintained `softprops/action-gh-release` action creates or updates
+the GitHub Release and uploads the assets.
+
+The publisher uses Podman to add the two tested Docker archives to a local
+manifest and push it with `--all`. Docker handles image loading and boot tests
+in the build jobs. The jobs exchange archives, not an engine's local store.
+
+## Automated update PRs
+
+[update.yml](../.github/workflows/update.yml) runs Fridays at 15:00 UTC and can
+also be started manually on `main`. It runs `nix run .#update` and maintains one
+PR from `automation/update-unifi-os-server`, changing only `image.nix`.
+Unchanged pins produce no new changes.
+
+After creating or updating the PR, it dispatches `build.yml` on that branch.
+This starts unattended checks without a PAT or manual approval of bot-triggered
+runs. That API dispatch requires `actions: write`; it is separate from the
+release workflow's `needs: build` dependency.
+
+Before merging an installer update, review the vendor release notes and test
+the relevant migration. A checksum match verifies downloaded bytes, not
+application compatibility with existing state.
+
+## Build and smoke jobs
+
+[build.yml](../.github/workflows/build.yml) runs for PRs targeting `main`, manual
+runs, and release workflow calls. Builds are native:
+
+| Image | Runner             |
+| ----- | ------------------ |
+| amd64 | `ubuntu-24.04`     |
+| arm64 | `ubuntu-24.04-arm` |
+
+Each job runs the flake checks, builds the target archive, loads it into Docker,
+checks its architecture, and runs the Docker boot test through `nix develop`.
+The test uses the dev shell's pinned standalone Compose client. See
+[local tests](development.md#run-the-boot-test) for the same procedure.
+
+Nix creates a named output symlink in `RUNNER_TEMP`; `upload-artifact` follows
+that link and uploads the archive bytes. There is no separate archive copy.
+Tag builds retain these intermediate archives for one day. Smoke diagnostics
+are retained for seven days as `smoke-amd64` and `smoke-arm64`.
+
+The release publisher downloads artifacts from the tag's own successful build
+jobs. If those intermediate artifacts have expired, rerun the builds before
+trying to publish again.
+
+## Review a UniFi version upgrade
+
+The automated updater uses the firmware API's stable `release` channel and
+requires matching Linux amd64 and arm64 installers. Compare versions within
+the same channel: candidate releases may appear in community release notes
+before they appear in the stable catalog.
+
+Before publishing a new UniFi version:
+
+1. Review the vendor's release notes and migration requirements.
+2. Check that the installer still contains the expected OCI payload and that
+   the wrapper's Node ABI, Java options, and startup assumptions still apply.
+3. Test a fresh boot and an upgrade using a copy of existing state.
+4. Recreate the container and verify its identity, application configuration,
+   database state, and package cache. Test device adoption and the relevant
+   in-application upgrade path separately from a basic HTTPS response.
+
+For 5.x to 6.x work, the [6.0.21 release notes](https://community.ui.com/releases/UniFi-OS-Server-6-0-21/93888caf-da53-4444-9648-4a34d7d1375a)
+and an [external migration implementation](https://github.com/lemker/unifi-os-server/pull/232)
+provide concrete references for Debian, Network data paths, persistent package
+state, and PostgreSQL metadata. Those migration steps are not implemented by
+this wrapper; verify the vendor's behavior before adopting the new image.
+
+## Recorded verification
+
+On 30 November 2026, native amd64 and cross-packaged arm64 archives were built
+and their stages checked with forced rebuilds. Native runtime checks covered
+the five services, HTTPS, logs, Node/Java overrides, and state surviving
+container recreation. Those archives predate a later creation-timestamp change.
+
+As of 1 December 2026, the current Docker smoke workflow and live GHCR
+publication had not been run in this workspace. Local fixture checks verified
+Podman's two-platform publication under one tag. Arm64 runtime and a complete
+application OTA upgrade were not verified.
