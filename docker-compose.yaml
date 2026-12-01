@@ -1,0 +1,45 @@
+services:
+  unifi-os-server:
+    image: "${UNIFI_IMAGE:-unifi-os-server:5.1.42-amd64}"
+    cgroup: host
+    restart: unless-stopped
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    ports:
+      - "8080:8080"
+      - "8443:8443"
+      - "8444:8444"
+      - "8880:8880"
+      - "10003:10003/udp"
+      - "11443:443"
+      - "3478:3478/udp"
+      - "5514:5514/udp"
+      - "6789:6789"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      # Named volumes copy the image's initial contents and ownership on first use.
+      - data:/data
+      - persistent:/persistent
+      - unifi:/var/lib/unifi
+      - mongodb:/var/lib/mongodb
+      - rabbitmq-ssl:/etc/rabbitmq/ssl
+    tmpfs:
+      - /run:exec
+      - /run/lock
+      - /tmp:exec
+      - /var/log/journal
+      - /var/opt/unifi/tmp:size=64m
+      - /data/unifi-core/config/http
+    environment:
+      UOS_SYSTEM_IP: "${UOS_SYSTEM_IP:?Set UOS_SYSTEM_IP to the host IP reachable by your devices}"
+
+volumes:
+  data:
+  persistent:
+  unifi:
+  mongodb:
+  rabbitmq-ssl:
