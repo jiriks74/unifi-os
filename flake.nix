@@ -4,7 +4,7 @@
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
   outputs =
-    { nixpkgs, ... }:
+    { self, nixpkgs, ... }:
     let
       # These are build-machine platforms, determining which tools Nix uses.
       # image.nix selects its binaries from the package's hostPlatform.
@@ -44,6 +44,13 @@
             .${system};
         }
       );
+      apps = forAllSystems (system: {
+        update = {
+          type = "app";
+          program = self.packages.${system}.default.updateScript;
+          meta.description = "Update both UniFi OS Server installer pins";
+        };
+      });
       checks = forAllSystems (
         system:
         let
@@ -58,6 +65,25 @@
               ''
                 bash -n ${./container-start.sh}
                 shellcheck ${./container-start.sh}
+                touch "$out"
+              '';
+          updater =
+            pkgs.runCommand "installer-update-check"
+              {
+                NIX_CONFIG = "extra-experimental-features = nix-command";
+                nativeBuildInputs = [
+                  pkgs.jq
+                  pkgs.nix
+                  pkgs.shellcheck
+                ];
+              }
+              ''
+                cp ${./update.sh} update.sh
+                mkdir tests
+                cp ${./tests/update.sh} tests/update.sh
+                bash -n update.sh tests/update.sh
+                shellcheck update.sh tests/update.sh
+                bash tests/update.sh
                 touch "$out"
               '';
         }

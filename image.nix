@@ -1,4 +1,5 @@
 {
+  buildPackages,
   stdenv,
   fetchurl,
   dockerTools,
@@ -45,6 +46,19 @@ let
     hash = platform.nodeHash;
   };
 
+  updater = buildPackages.writeShellApplication {
+    name = "update-unifi-os-server";
+    runtimeInputs = with buildPackages; [
+      curl
+      jq
+      nix
+      coreutils
+      gnused
+      gnugrep
+    ];
+    text = builtins.readFile ./update.sh;
+  };
+
   # Keep the vendor layers intact, including owners, modes and whiteouts.
   # Only the outer OCI layout is extracted. --no-same-owner ignores ownership
   # of those manifest/blob files, without changing owners inside image layers.
@@ -86,7 +100,7 @@ let
         install -m 0644 ${./unifi-java.conf} "$out/etc/systemd/system/unifi.service.d/java.conf"
       '';
 in
-dockerTools.buildImage {
+(dockerTools.buildImage {
   name = "unifi-os-server";
   tag = "${version}-${architecture}";
   fromImage = "${vendor}/image.tar.gz";
@@ -108,4 +122,11 @@ dockerTools.buildImage {
       "FIRMWARE_PLATFORM=${platform.firmwarePlatform}"
     ];
   };
-}
+}).overrideAttrs
+  (previous: {
+    passthru = (previous.passthru or { }) // {
+      inherit version;
+      src = installer;
+      updateScript = "${updater}/bin/update-unifi-os-server";
+    };
+  })
