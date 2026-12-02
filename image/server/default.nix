@@ -1,5 +1,4 @@
 {
-  buildPackages,
   stdenv,
   fetchurl,
   dockerTools,
@@ -7,9 +6,11 @@
   libarchive,
   skopeo,
   xz,
+  version,
+  src,
+  updateScript,
 }:
 let
-  version = "5.1.42";
   # Keep Node 24's native-addon ABI while applying the Node2Shell security fix.
   nodeVersion = "24.22.1";
   # Select the binaries for where the image will run, including cross builds.
@@ -19,44 +20,22 @@ let
       x86_64-linux = {
         architecture = "amd64";
         firmwarePlatform = "linux-x64";
-        installer = "5172-linux-x64-5.1.42-12e9e3cf-8f8b-4e54-928c-76b80a10c8a4.42-x64";
-        installerHash = "sha256-9hEek5akLHQBb13emwH770hqb+ae/hN5Nebji3wi+U0=";
         nodeArch = "x64";
         nodeHash = "sha256-bBcqmrZxj3uAH7WnvUhq8u5eMnWAhqBLhPzOKqdwleY=";
       };
       aarch64-linux = {
         architecture = "arm64";
         firmwarePlatform = "arm64";
-        installer = "f730-linux-arm64-5.1.42-d2bca8bd-d6fc-4d20-99e5-b78235843c2f.42-arm64";
-        installerHash = "sha256-jim9UM3o94Gs5LhVmSVu9iwCcjvcdRBE1NuQoIf7Ugc=";
         nodeArch = "arm64";
         nodeHash = "sha256-26v3ocv5R+YFn/rSwnuABB25feoeVTtir97n8T/KM24=";
       };
     }
     .${stdenv.hostPlatform.system};
   inherit (platform) architecture;
-  # The installer contains the complete vendor image; we extract, never run it.
-  installer = fetchurl {
-    url = "https://fw-download.ubnt.com/data/unifi-os-server/${platform.installer}";
-    hash = platform.installerHash;
-  };
   # Replace the vendor application's /usr/bin/node24 without changing its ABI.
   node = fetchurl {
     url = "https://nodejs.org/dist/v${nodeVersion}/node-v${nodeVersion}-linux-${platform.nodeArch}.tar.xz";
     hash = platform.nodeHash;
-  };
-
-  updater = buildPackages.writeShellApplication {
-    name = "update-unifi-os-server";
-    runtimeInputs = with buildPackages; [
-      curl
-      jq
-      nix
-      coreutils
-      gnused
-      gnugrep
-    ];
-    text = builtins.readFile ./update.sh;
   };
 
   # Keep the vendor layers intact, including owners, modes and whiteouts.
@@ -76,7 +55,7 @@ let
       }
       ''
         mkdir -p "$out" oci
-        bsdtar -xOf ${installer} image.tar | tar --no-same-owner -xf - -C oci
+        bsdtar -xOf ${src} image.tar | tar --no-same-owner -xf - -C oci
         skopeo --insecure-policy --tmpdir "$TMPDIR" --override-arch ${architecture} copy oci:oci \
           docker-archive:image.tar:unifi-os-server-vendor:${version}
         gzip -n < image.tar > "$out/image.tar.gz"
@@ -126,7 +105,6 @@ in
   (previous: {
     passthru = (previous.passthru or { }) // {
       inherit version;
-      src = installer;
-      updateScript = "${updater}/bin/update-unifi-os-server";
+      inherit src updateScript;
     };
   })

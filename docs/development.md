@@ -10,8 +10,8 @@ nix develop
 ```
 
 The shell provides Nix, the standalone `docker-compose` client, ShellCheck,
-actionlint, nixfmt, git-cliff, curl, and jq. A local Docker daemon and Docker CLI
-are needed for the smoke test; building image archives needs neither Docker
+actionlint, nixfmt, git-cliff, curl, jq, iproute2, and util-linux. A local Docker
+daemon and Docker CLI are needed for runtime tests; building archives needs neither Docker
 nor KVM.
 
 Use Conventional Commit messages. Release notes use git-cliff's upstream
@@ -22,22 +22,13 @@ defaults, which omit non-conventional commits.
 ```bash
 nix flake check
 actionlint
-nixfmt --check flake.nix image.nix
+nixfmt --check flake.nix image/default.nix image/sources.nix image/server/default.nix image/discovery/default.nix
 ```
 
-The flake checks run for the build machine's platform:
-
-- `startup` checks the syntax and ShellCheck results of
-  [container-start.sh](../container-start.sh). It does not boot an image.
-- `updater` lints [update.sh](../update.sh) and runs
-  [tests/update.sh](../tests/update.sh), including real Nix checksum verification
-  against local fixtures.
-
-To run the updater suite directly:
-
-```bash
-nix develop --command bash tests/update.sh
-```
+The `lint` flake check runs Bash syntax checks and ShellCheck on the startup,
+updater, and integration scripts, and checks the port list's JSON syntax.
+The real container tests run separately in CI; there are no mocked updater
+or socket-parser suites.
 
 ## Build images
 
@@ -45,12 +36,17 @@ nix develop --command bash tests/update.sh
 nix build .
 nix build .#image-amd64 --out-link result-amd64
 nix build .#image-arm64 --out-link result-arm64
+nix build .#discovery-image --out-link result-discovery
+nix build .#discovery-image-amd64 --out-link result-discovery-amd64
+nix build .#discovery-image-arm64 --out-link result-discovery-arm64
 ```
 
 The default output targets the build machine. The named outputs target
 `linux/amd64` and `linux/arm64` regardless of which supported Linux platform
 builds them. Tools run locally; the installer and Node downloads are selected
 through `stdenv.hostPlatform`. Cross-packaging executes no foreign binaries.
+The discovery targets extract only the helper, not the vendor OCI payload,
+and do not build the server image.
 
 Outputs are gzip-compressed Docker archives. `result` and the named output
 links point into the Nix store. Transfer the archive contents when moving an
@@ -78,19 +74,51 @@ bash tests/smoke.sh "unifi-os-server:$(nix eval --raw .#default.imageTag)"
 
 [tests/smoke.sh](../tests/smoke.sh) combines the deployment Compose file with
 [tests/compose.yaml](../tests/compose.yaml). Each run gets its own project and
-volumes, disables container restarts, and publishes ports 443 and 8443 on
-dynamically assigned loopback ports.
+volumes, disables container restarts, and publishes port 443 on a
+dynamically assigned loopback port.
 
-Core and Network must answer HTTPS requests, all five checked services must
-be active, and the container must remain running without restarts. Readiness
-has a shared ten-minute deadline. The script collects logs, service status,
-the journal, and container inspection, then removes its containers and volumes
-even after a failure.
+The test override supplies a healthcheck for each required service and the
+vendor's HTTP `/api/ping` endpoint. `docker-compose up --wait` allows ten minutes
+for the container to become healthy. The script then checks published HTTPS and
+Network's loopback HTTP `/status` endpoint on port 8080, requiring
+`meta.server_running` to be true and a running container with no restarts.
+Network restricts its HTTPS routes on port 8443, where `/` returns 404.
+Logs, the journal,
+and container inspection are saved before cleanup, including on failure.
 
-The script prints the diagnostics directory under `.build/unifi-smoke-*`.
+The diagnostics include `tcp-listeners.log` and `udp-sockets.log` from `ss`,
+with numeric ports and available process owners. These inventories provide a
+baseline for the server image without imposing a fixed list on optional
+services. Socket listings remain useful when container permissions prevent
+process-owner details from being shown.
+
+The script prints the diagnostics directory under `.build/unify-smoke-*`.
 Set `SMOKE_LOG_DIR` to choose another location. This test covers a fresh boot;
 device adoption, upgrades, and persistence across recreation need their own
 runtime verification.
+
+## Check discovery listeners
+
+```bash
+nix develop
+nix build .#discovery-image --out-link result-discovery
+docker load --input result-discovery
+bash tests/discovery.sh "unify-os-discovery:$(nix eval --raw .#discovery-image.imageTag)"
+```
+
+This needs a local Linux Docker daemon and passwordless `sudo` for `nsenter`.
+Test tools run on the host so the image contains only the helper and its
+runtime libraries.
+
+The check starts the helper on an isolated network, queries `/interfaces`,
+and sends a bounded `/scan` request. It collects fixed listeners with `ss`
+throughout the scan and compares protocol/port pairs with
+[image/discovery/ports.json](../image/discovery/ports.json) using `diff`.
+Kernel-assigned ports and Docker's embedded DNS are excluded. API responses,
+the socket listing, and expected/actual port lists are saved in diagnostics.
+
+CI runs the check on both native architectures. It does not test discovery
+across a physical LAN or routed VLANs; see the [networking audit](port-audit.md).
 
 ## Update pinned inputs
 
@@ -105,12 +133,16 @@ checksums for their installer URLs. Candidates and unrelated platforms are
 excluded.
 
 Both downloads must pass Nix's expected-hash verification before the version
-and installer pins in [image.nix](../image.nix) change together. Matching pins
+and installer pins in [image/sources.nix](../image/sources.nix) change together. Matching pins
 are left untouched; malformed metadata, missing architectures, verification
 failures, and downgrades stop the update. Downloads stay in the Nix store until
 garbage collection.
 
-Run one updater at a time and leave `image.nix` alone while it runs. The
+The manifest is generated in full; the updater evaluates its current values
+as Nix rather than matching lines in an image recipe. Both image recipes
+consume that manifest, keeping their vendor versions aligned.
+
+Run one updater at a time and leave `image/sources.nix` alone while it runs. The
 pre-replacement change check is a safeguard, not an exclusive file lock.
 
 The package also exposes `passthru.updateScript`. If using `nix-update`, provide
@@ -119,7 +151,7 @@ The package also exposes `passthru.updateScript`. If using `nix-update`, provide
 
 Other inputs are maintained separately:
 
-- Update **Node** in `image.nix`, checking both hashes against the Node release's
+- Update **Node** in `image/server/default.nix`, checking both hashes against the Node release's
   `SHASUMS256.txt`. Preserve compatibility with the vendor's native-addon ABI.
 - Update **Nixpkgs** with `nix flake update nixpkgs` and review `flake.lock`.
 - Keep the **image creation timestamp** fixed. Changing it changes the image
@@ -130,12 +162,12 @@ Review vendor migration requirements before building an upgrade. Use the
 
 ## Image and startup contracts
 
-[image.nix](../image.nix) extracts the installer's embedded OCI image without
+[image/server/default.nix](../image/server/default.nix) extracts the installer's embedded OCI image without
 executing the installer. It preserves vendor layers, ownership, modes, and
 whiteouts, then adds a layer containing the local startup wrapper, the Node
-override, and [the Java mitigation drop-in](../unifi-java.conf).
+override, and [the Java mitigation drop-in](../image/server/unifi-java.conf).
 
-[container-start.sh](../container-start.sh) creates an identity with the
+[container-start.sh](../image/server/container-start.sh) creates an identity with the
 version-5 marker required by Network, sets `system_ip`, forwards native logs,
 and executes the unchanged vendor `/root/uos-entrypoint.sh`. The vendor helpers
 own service and database initialization.
@@ -144,11 +176,41 @@ The Node override keeps the Node 24 native-addon ABI. The Java drop-in applies
 `-XX:-UseBASE64Intrinsics` without modifying the vendor service unit. Verify
 both assumptions when changing the vendor release.
 
+[image/default.nix](../image/default.nix) selects the shared installer for the
+target platform and composes both images. [image/discovery/default.nix](../image/discovery/default.nix)
+extracts and patches the helper's ELF loader against its target runtime
+libraries. It has its own entrypoint and uses the normal container termination
+signal. The server and helper share neither a writable filesystem nor an
+entrypoint wrapper.
+
 [docker-compose.yaml](../docker-compose.yaml) is the runtime configuration used
 by the boot test. Its separate volumes keep application ownership adjustments
 scoped to the appropriate data directory. `/persistent` holds the vendor's
 package/application update cache; it is not proof that every application
 upgrade survives image replacement.
+
+## Published ports
+
+Compose follows the public `UOS` and `NETWORK` profiles in the extracted
+installer's `portmap.json`, with the project's management UI mapping
+`11443:443`. The port comments identify the feature using each mapping;
+hotspot portals, UXG flow logging, syslog, and speed tests are feature-dependent.
+
+[UniFi OS Server 5.1.15 release notes](https://community.ui.com/releases/r/uosserver/5.1.15)
+removed the unused external 8443 port, restricted 11084 to loopback, and
+specified that devices need access to 28082 for support-file downloads. The
+[self-hosting guide](https://help.ui.com/hc/en-us/articles/34210126298775-Self-Hosting-UniFi)
+uses 8444 for the secure portal instead of the legacy Network Server's 8843.
+
+The installer's `IDENTITY_HUB` mapping, TCP 9543, is an opt-in Compose entry.
+The loopback-only `UCORE` port 11084 and database ports stay unpublished.
+UDP 10001, 10101, and 1900 from the generic Network reference are absent from
+the installer's public UOS/Network profiles and are not added by default.
+
+Review these profiles when changing the installer. Port mappings alone do not
+provide broadcast forwarding across Docker bridges or VLANs; automatic
+discovery also depends on the network path and the optional host-networked
+discovery service. Device inform traffic on TCP 8080 works independently of discovery.
 
 ## Check reproducibility
 

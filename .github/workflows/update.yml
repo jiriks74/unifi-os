@@ -37,7 +37,7 @@ jobs:
         with:
           branch: ${{ env.UPDATE_BRANCH }}
           base: main
-          add-paths: image.nix
+          add-paths: image/sources.nix
           delete-branch: true
           commit-message: 'chore: update UniFi OS Server installer pins'
           title: 'chore: update UniFi OS Server installer pins'

@@ -34,8 +34,10 @@ jobs:
         run: |
           mkdir release-assets
           for arch in amd64 arm64; do
-            mv "images/image-$arch/unifi-os-server-$arch.tar.gz" \
-              "release-assets/unifi-os-server-$GITHUB_REF_NAME-$arch.tar.gz"
+            for name in unifi-os-server unify-os-discovery; do
+              mv "images/image-$arch/$name-$arch.tar.gz" \
+                "release-assets/$name-$GITHUB_REF_NAME-$arch.tar.gz"
+            done
           done
       - name: Checksum release archives
         working-directory: release-assets
@@ -52,13 +54,18 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME"
+          discovery_image="ghcr.io/${GITHUB_REPOSITORY,,}-discovery:$GITHUB_REF_NAME"
           printf '%s' "$GHCR_TOKEN" | podman login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
           podman manifest create "$image"
+          podman manifest create "$discovery_image"
           for arch in amd64 arm64; do
             podman manifest add "$image" \
               "docker-archive:release-assets/unifi-os-server-$GITHUB_REF_NAME-$arch.tar.gz"
+            podman manifest add "$discovery_image" \
+              "docker-archive:release-assets/unify-os-discovery-$GITHUB_REF_NAME-$arch.tar.gz"
           done
           podman manifest push --all "$image" "docker://$image"
+          podman manifest push --all "$discovery_image" "docker://$discovery_image"
       - name: Publish GitHub release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:

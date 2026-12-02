@@ -32,6 +32,7 @@ jobs:
       ARCH: ${{ matrix.arch }}
       SYSTEM: ${{ matrix.system }}
       SMOKE_LOG_DIR: .build/smoke-${{ matrix.arch }}
+      DISCOVERY_LOG_DIR: .build/discovery-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,10 +48,10 @@ jobs:
           determinate: false
           kvm: false
 
-      - name: Run existing flake checks
-        run: nix build --no-link --print-build-logs ".#checks.$SYSTEM.startup" ".#checks.$SYSTEM.updater"
+      - name: Lint scripts and port list
+        run: nix build --no-link --print-build-logs ".#checks.$SYSTEM.lint"
 
-      - name: Build and load image
+      - name: Build and load images
         id: image
         run: |
           archive="$RUNNER_TEMP/unifi-os-server-$ARCH.tar.gz"
@@ -59,6 +60,12 @@ jobs:
           docker load --input "$archive"
           test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
           printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+          discovery_archive="$RUNNER_TEMP/unify-os-discovery-$ARCH.tar.gz"
+          nix build --print-build-logs ".#discovery-image-$ARCH" --out-link "$discovery_archive"
+          discovery_image="unify-os-discovery:$(nix eval --raw ".#discovery-image-$ARCH.imageTag")"
+          docker load --input "$discovery_archive"
+          test "$(docker image inspect --format '{{.Architecture}}' "$discovery_image")" = "$ARCH"
+          printf 'discovery_image=%s\n' "$discovery_image" >> "$GITHUB_OUTPUT"
 
       - name: Check boot and HTTPS endpoints
         timeout-minutes: 25
@@ -66,12 +73,20 @@ jobs:
           IMAGE: ${{ steps.image.outputs.image }}
         run: nix develop --command bash tests/smoke.sh "$IMAGE"
 
-      - name: Upload release archive
+      - name: Check discovery scan and ports
+        timeout-minutes: 10
+        env:
+          DISCOVERY_IMAGE: ${{ steps.image.outputs.discovery_image }}
+        run: nix develop --command bash tests/discovery.sh "$DISCOVERY_IMAGE"
+
+      - name: Upload release archives
         if: github.ref_type == 'tag'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ matrix.arch }}
-          path: ${{ runner.temp }}/unifi-os-server-${{ matrix.arch }}.tar.gz
+          path: |
+            ${{ runner.temp }}/unifi-os-server-${{ matrix.arch }}.tar.gz
+            ${{ runner.temp }}/unify-os-discovery-${{ matrix.arch }}.tar.gz
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
@@ -80,6 +95,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-${{ matrix.arch }}
-          path: ${{ env.SMOKE_LOG_DIR }}
+          path: |
+            ${{ env.SMOKE_LOG_DIR }}
+            ${{ env.DISCOVERY_LOG_DIR }}
           retention-days: 7
           if-no-files-found: ignore

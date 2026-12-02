@@ -1,5 +1,5 @@
 services:
-  unifi-os-server:
+  unify-os:
     image: "${UNIFI_IMAGE:-ghcr.io/jiriks74/unify-os:v5.1.42}"
     cgroup: host
     restart: unless-stopped
@@ -7,15 +7,30 @@ services:
       - NET_RAW
       - NET_ADMIN
     ports:
-      - "8080:8080"
-      - "8443:8443"
-      - "8444:8444"
-      - "8880:8880"
-      - "10003:10003/udp"
+      # UniFi OS management web UI (container HTTPS 443).
       - "11443:443"
+      # AP/device inform and controller communication.
+      - "8080:8080"
+      # STUN for device adoption and communication.
       - "3478:3478/udp"
+      # Device discovery forwarded from the host discovery helper.
+      - "10003:10003/udp"
+      # Remote syslog collection from managed devices.
       - "5514:5514/udp"
+      # Traffic-flow logging from adopted UXG gateways.
+      - "5671:5671"
+      # UniFi mobile application speed test.
       - "6789:6789"
+      # UniFi OS secure hotspot/captive portal (replaces legacy 8843).
+      - "8444:8444"
+      # HTTP hotspot/captive portal redirection.
+      - "8880-8882:8880-8882"
+      # Device packet captures and support-file downloads.
+      - "28082:28082"
+      # Optional Identity Hub service (installer IDENTITY_HUB profile).
+      # - "9543:9543"
+      # Optional server SNMP polling; configure the agent's bind address and access first.
+      # - "161:161/udp"
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "host.containers.internal:host-gateway"
@@ -36,6 +51,25 @@ services:
       - /data/unifi-core/config/http
     environment:
       UOS_SYSTEM_IP: "${UOS_SYSTEM_IP:?Set UOS_SYSTEM_IP to the host IP reachable by your devices}"
+
+  unify-os-discovery:
+    image: "${UNIFI_DISCOVERY_IMAGE:-ghcr.io/jiriks74/unify-os-discovery:v5.1.42}"
+    profiles: [discovery]
+    # Shares host interfaces; ports below are allocated directly, not published.
+    # UDP 10001: UniFi discovery socket used during scans; must be free on the host.
+    # TCP 11002: Core's discovery API, bound only to the configured private IP.
+    # Scan replies also use kernel-allocated UDP ports; see image/discovery/ports.json.
+    # Passive traffic is forwarded to host 127.0.0.1:10003, published by unify-os.
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      # Must match host.docker.internal inside unify-os (Docker's host-gateway).
+      DISCOVERY_CLIENT_SERVER_HOST: "${DISCOVERY_CLIENT_SERVER_HOST:-172.17.0.1}"
+      DISCOVERY_CLIENT_LOG_PATH: "${DISCOVERY_CLIENT_LOG_PATH:-/tmp}"
+      DISCOVERY_CLIENT_WSL_MACHINE_IP: "${DISCOVERY_CLIENT_WSL_MACHINE_IP:-127.0.0.1}"
+      DISCOVERY_CLIENT_DISABLE_DISCOVERY:
+      RUST_LOG:
+      RUST_BACKTRACE:
 
 volumes:
   data:

@@ -2,7 +2,7 @@
 
 The workflows assume `main` as the default branch. Releases use
 `vMAJOR.MINOR.PATCH` tags that follow the UniFi OS Server installer version in
-[image.nix](../image.nix) as closely as possible. The first release is `v5.1.42`.
+[image/sources.nix](../image/sources.nix) as closely as possible. The first release is `v5.1.42`.
 
 ## Configure the repository
 
@@ -32,9 +32,9 @@ permissions; YAML restrictions alone do not isolate publishing from them.
 
 ### GHCR access
 
-The image name is `ghcr.io/jiriks74/unify-os`, matching the
-[GitHub repository](https://github.com/jiriks74/unify-os). First publication using `GITHUB_TOKEN`
-automatically links the package to the workflow repository.
+The image names are `ghcr.io/jiriks74/unify-os` and
+`ghcr.io/jiriks74/unify-os-discovery`. First publication using `GITHUB_TOKEN`
+links each package to the [workflow repository](https://github.com/jiriks74/unify-os).
 
 New GHCR packages default to private. Change visibility to **Public** for
 anonymous pulls. For an existing package, connect it to this repository and
@@ -43,7 +43,7 @@ grant its workflows write access. See
 
 ## Publish a release
 
-Update the default image tag in [docker-compose.yaml](../docker-compose.yaml)
+Update both default image tags in [docker-compose.yaml](../docker-compose.yaml)
 to the intended release, then review and merge the changes into `main`.
 The initial default is `ghcr.io/jiriks74/unify-os:v5.1.42`; that tag must
 be published before the default image can be pulled.
@@ -63,25 +63,28 @@ both architectures pass.
 For `v5.1.42`, the outputs are:
 
 - GHCR image `ghcr.io/jiriks74/unify-os:v5.1.42`, containing amd64 and arm64.
+- GHCR image `ghcr.io/jiriks74/unify-os-discovery:v5.1.42`, containing both architectures.
   Platform images are uploaded as components of the manifest; no
   architecture-specific or `latest` registry tags are created.
 - GitHub Release assets `unifi-os-server-v5.1.42-amd64.tar.gz`,
-  `unifi-os-server-v5.1.42-arm64.tar.gz`, and `SHA256SUMS`.
+  `unifi-os-server-v5.1.42-arm64.tar.gz`,
+  `unify-os-discovery-v5.1.42-amd64.tar.gz`,
+  `unify-os-discovery-v5.1.42-arm64.tar.gz`, and `SHA256SUMS`.
 
 Release notes use the locked Nixpkgs `git-cliff` with upstream defaults. Use
 Conventional Commit messages; non-conventional messages are omitted from the
 notes. The maintained `softprops/action-gh-release` action creates or updates
 the GitHub Release and uploads the assets.
 
-The publisher uses Podman to add the two tested Docker archives to a local
-manifest and push it with `--all`. Docker handles image loading and boot tests
+The publisher uses Podman to add each image's two tested Docker archives to
+its own manifest and push it with `--all`. Docker handles loading and runtime tests
 in the build jobs. The jobs exchange archives, not an engine's local store.
 
 ## Automated update PRs
 
 [update.yml](../.github/workflows/update.yml) runs Fridays at 15:00 UTC and can
 also be started manually on `main`. It runs `nix run .#update` and maintains one
-PR from `automation/update-unifi-os-server`, changing only `image.nix`.
+PR from `automation/update-unifi-os-server`, changing only `image/sources.nix`.
 Unchanged pins produce no new changes.
 
 After creating or updating the PR, it dispatches `build.yml` on that branch.
@@ -103,8 +106,8 @@ runs, and release workflow calls. Builds are native:
 | amd64 | `ubuntu-24.04`     |
 | arm64 | `ubuntu-24.04-arm` |
 
-Each job runs the flake checks, builds the target archive, loads it into Docker,
-checks its architecture, and runs the Docker boot test through `nix develop`.
+Each job runs the flake checks, builds both target archives, loads them into Docker,
+checks their architectures, and runs the server boot and discovery listener tests.
 The test uses the dev shell's pinned standalone Compose client. See
 [local tests](development.md#run-the-boot-test) for the same procedure.
 
@@ -116,6 +119,13 @@ are retained for seven days as `smoke-amd64` and `smoke-arm64`.
 The release publisher downloads artifacts from the tag's own successful build
 jobs. If those intermediate artifacts have expired, rerun the builds before
 trying to publish again.
+
+The discovery check compares helper-owned sockets with
+[the documented listener list](../image/discovery/ports.json). Unexpected or
+missing fixed listeners fail the job. Inspect its log and socket diagnostics
+before changing that list; do not generate the expected list from the
+same runtime observation being tested. The isolated test does not validate
+every physical LAN or VLAN topology.
 
 ## Review a UniFi version upgrade
 
