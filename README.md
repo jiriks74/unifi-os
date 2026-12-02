@@ -43,10 +43,83 @@ You need Docker with the Compose plugin on Linux and a copy of
 Release tags follow the bundled UniFi OS Server installer version as closely
 as possible, starting with `v5.1.42` for UniFi OS Server 5.1.42.
 
+## Adopt devices
+
+Open Network in the console, then give your devices the controller's inform
+address: `http://<host-ip>:8080/inform`. Use `set-inform` over SSH, DNS `unifi`,
+DHCP option 43, or an existing saved inform address that still reaches this
+host. Devices need TCP 8080 access, including across VLAN firewalls.
+
+> [!IMPORTANT]
+> Automatic LAN discovery uses the optional helper below. Without it, use
+> a direct inform method in the [device adoption guide](docs/device-adoption.md).
+> Publishing UDP 10001 from the server container does not provide the helper's
+> interface enumeration and active LAN scanning.
+
+The guide includes commands, DNS and DHCP configuration, and the Inform Host
+override to check when migrating from another controller.
+
+## Optional LAN discovery
+
+The separate `ghcr.io/jiriks74/unify-os-discovery` image contains the vendor
+discovery helper and its runtime libraries. It runs directly, without the
+server's systemd or databases. Enable it with the `discovery` profile:
+
+```bash
+docker compose --profile discovery pull
+docker compose --profile discovery up -d
+```
+
+The service `unify-os-discovery` shares the host network. It allocates TCP
+11002 for Core's private helper API and uses UDP 10001 during discovery scans.
+The UDP socket need not exist before a scan is requested. Its
+passive forwarding targets host loopback UDP 10003, already published by
+`unify-os`. Scans also use dynamically allocated UDP sockets. The documented
+[listener list](image/discovery/ports.json) is checked by CI.
+
+> [!IMPORTANT]
+> `DISCOVERY_CLIENT_SERVER_HOST` must be the address that `host.docker.internal`
+> resolves to inside `unify-os`. Compose defaults to Docker's usual
+> `172.17.0.1`. Check your deployment with
+> `docker compose exec unify-os getent ahostsv4 host.docker.internal` and set
+> `DISCOVERY_CLIENT_SERVER_HOST` in `.env` if it differs. Keep the helper API on that
+> private address rather than binding it to every host interface.
+
+The host must have an interface on each LAN/VLAN to scan. Host firewall rules
+also apply to discovery and its UDP replies; enabling the profile does not
+relay broadcasts across routed VLANs. Mobile direct-connect to a known
+console is a separate DNS/HTTPS path; see the [networking audit](docs/port-audit.md).
+
+Use the same release version for both images. To override the helper image,
+set `UNIFI_DISCOVERY_IMAGE=ghcr.io/jiriks74/unify-os-discovery:v<release>` in
+`.env`. Users leaving the profile disabled need only the server image.
+
+The helper keeps the vendor's environment interface. Set overrides in `.env`:
+
+| Variable                             | Default        | Purpose                                                            |
+| ------------------------------------ | -------------- | ------------------------------------------------------------------ |
+| `DISCOVERY_CLIENT_SERVER_HOST`       | `172.17.0.1`   | API bind address in Compose; must match the private host gateway.  |
+| `DISCOVERY_CLIENT_LOG_PATH`          | `/tmp`         | Writable directory for `uos-discovery-client.log`.                 |
+| `DISCOVERY_CLIENT_WSL_MACHINE_IP`    | `127.0.0.1`    | Forwarding destination IP; destination UDP port stays 10003.       |
+| `DISCOVERY_CLIENT_DISABLE_DISCOVERY` | Unset          | Vendor discovery-disable switch; leave unset for normal operation. |
+| `RUST_LOG`                           | Vendor default | Rust log filter, for example `debug`.                              |
+| `RUST_BACKTRACE`                     | Vendor default | Rust panic backtraces, for example `1`.                            |
+
+Compose passes the optional switches only when set. Use the profile to choose
+whether the helper runs. When using the helper image without Compose, its API
+bind defaults to the vendor's loopback address, rather than `172.17.0.1`.
+Only the log directory and default forwarding host are set by the image.
+
+The server's optional SNMP mapping is commented out in Compose. Enable it only
+for intentional polling of a configured server SNMP agent. TCP 9443 belongs to
+the ULP backend and stays unpublished, as in the native installer. See the
+[live port audit](docs/port-audit.md#live-server-listeners-and-compose-mappings)
+for the other internal and public listeners.
+
 ## Logs
 
 ```bash
-docker compose logs -f unifi-os-server
+docker compose logs -f unify-os
 ```
 
 The output combines the systemd journal with these log files:
@@ -58,6 +131,11 @@ The output combines the systemd journal with these log files:
 File logs are replayed from the beginning on every container start, so lines
 you've already seen can appear again. Other vendor logs stay inside the
 container.
+
+The discovery helper writes `uos-discovery-client.log` in its configured log
+directory, `/tmp` by default. Its minimal image does not provide the server's
+log-following wrapper. To retain helper logs, mount a writable directory at
+the selected `DISCOVERY_CLIENT_LOG_PATH`.
 
 ## Persistent state
 
@@ -106,12 +184,15 @@ To move to a newer release:
 
 1. Set `UNIFI_IMAGE` in `.env` to the full new image reference:
    `ghcr.io/jiriks74/unify-os:v<release>`.
+   If using discovery, set `UNIFI_DISCOVERY_IMAGE` to its matching release.
 2. Pull the image and recreate the container:
 
    ```bash
    docker compose pull
-   docker compose up -d
+    docker compose up -d
    ```
+
+   For discovery deployments, add `--profile discovery` to both commands.
 
 ## Building the image yourself
 
@@ -129,6 +210,16 @@ This loads a tag such as `unifi-os-server:5.1.42-amd64`. Set `UNIFI_IMAGE` in
 `.env` to the tag `docker load` printed, then run `docker compose up -d`.
 Skip `docker compose pull` for local images.
 
+To build and load the native discovery image separately:
+
+```bash
+nix build .#discovery-image --out-link result-discovery
+docker load --input result-discovery
+```
+
+Set `UNIFI_DISCOVERY_IMAGE` to the printed local tag, then enable the profile
+with `docker compose --profile discovery up -d`.
+
 You can also load the archive for your architecture from a
 [GitHub Release](https://github.com/jiriks74/unify-os/releases).
 Check its hash against `SHA256SUMS` from the same release before loading it
@@ -137,6 +228,8 @@ with `docker load --input <archive>`. Use the local image tag printed by
 
 ## More documentation
 
+- [Device adoption](docs/device-adoption.md): inform URLs, DNS, DHCP, and migration.
+- [Networking audit](docs/port-audit.md): port purposes and discovery limitations.
 - [Development and maintenance](docs/development.md): building other architectures,
   testing, and working on the source.
 - [CI and releases](docs/releases.md): how maintainers publish releases.

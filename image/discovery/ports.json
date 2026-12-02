@@ -1,0 +1,12 @@
+[
+  {
+    "protocol": "tcp",
+    "port": 11002,
+    "description": "Discovery HTTP API for network interfaces and scan requests."
+  },
+  {
+    "protocol": "udp",
+    "port": 10001,
+    "description": "UniFi discovery socket opened during scans."
+  }
+]

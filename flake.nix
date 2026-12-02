@@ -7,7 +7,7 @@
     { self, nixpkgs, ... }:
     let
       # These are build-machine platforms, determining which tools Nix uses.
-      # image.nix selects its binaries from the package's hostPlatform.
+      # Image recipes select binaries from the package's hostPlatform.
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -19,7 +19,7 @@
         system:
         let
           pkgs = import nixpkgs { inherit system; };
-          imageFor =
+          imagesFor =
             target:
             (
               if target == system then
@@ -30,12 +30,22 @@
                   crossSystem = target;
                 }
             ).callPackage
-              ./image.nix
+              ./image
               { };
+          amd64 = imagesFor "x86_64-linux";
+          arm64 = imagesFor "aarch64-linux";
         in
         rec {
-          image-amd64 = imageFor "x86_64-linux";
-          image-arm64 = imageFor "aarch64-linux";
+          image-amd64 = amd64.server;
+          image-arm64 = arm64.server;
+          discovery-image-amd64 = amd64.discovery;
+          discovery-image-arm64 = arm64.discovery;
+          discovery-image =
+            {
+              x86_64-linux = discovery-image-amd64;
+              aarch64-linux = discovery-image-arm64;
+            }
+            .${system};
           default =
             {
               x86_64-linux = image-amd64;
@@ -64,9 +74,11 @@
               docker-compose
               git-cliff
               jq
+              iproute2
               nix
               nixfmt
               shellcheck
+              util-linux
             ];
           };
         }
@@ -77,33 +89,20 @@
           pkgs = nixpkgs.legacyPackages.${system};
         in
         {
-          startup =
-            pkgs.runCommand "container-start-check"
+          lint =
+            pkgs.runCommand "script-lint"
               {
-                nativeBuildInputs = [ pkgs.shellcheck ];
-              }
-              ''
-                bash -n ${./container-start.sh}
-                shellcheck ${./container-start.sh}
-                touch "$out"
-              '';
-          updater =
-            pkgs.runCommand "installer-update-check"
-              {
-                NIX_CONFIG = "extra-experimental-features = nix-command";
                 nativeBuildInputs = [
-                  pkgs.jq
-                  pkgs.nix
                   pkgs.shellcheck
+                  pkgs.jq
                 ];
               }
               ''
-                cp ${./update.sh} update.sh
-                mkdir tests
-                cp ${./tests/update.sh} tests/update.sh
-                bash -n update.sh tests/update.sh
-                shellcheck update.sh tests/update.sh
-                bash tests/update.sh
+                for script in ${./image/server/container-start.sh} ${./image/update.sh} ${./tests/smoke.sh} ${./tests/discovery.sh}; do
+                  bash -n "$script"
+                  shellcheck "$script"
+                done
+                jq empty ${./image/discovery/ports.json}
                 touch "$out"
               '';
         }
