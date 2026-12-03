@@ -74,7 +74,8 @@ bash tests/smoke.sh "unify-os:$(nix eval --raw .#default.imageTag)"
 
 [tests/smoke.sh](../tests/smoke.sh) combines the deployment Compose file with
 [tests/compose.yaml](../tests/compose.yaml). Each run gets its own project and
-volumes, disables container restarts, and publishes port 443 on a
+volumes, selects the locally built image through the test-only `UNIFI_IMAGE`
+override, disables container restarts, and publishes port 443 on a
 dynamically assigned loopback port.
 
 The deployment healthcheck checks the five required services and the vendor's

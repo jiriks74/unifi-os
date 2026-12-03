@@ -1,6 +1,7 @@
 # !override requires Docker Compose 2.24.4 or newer.
 services:
   unify-os:
+    image: "${UNIFI_IMAGE:?Set UNIFI_IMAGE to the local image under test}"
     restart: "no"
     healthcheck:
       interval: 2s

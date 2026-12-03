@@ -8,11 +8,17 @@ Ubiquiti. External MongoDB isn't supported.
 
 ## Run with Docker Compose
 
-You need Docker with the Compose plugin on Linux and a copy of
-[docker-compose.yaml](docker-compose.yaml).
+You need Docker with the Compose plugin on Linux and copies of
+[docker-compose.yaml](docker-compose.yaml) and [.env.example](.env.example).
 
-1. Next to `docker-compose.yaml`, create a `.env` file. Replace `<host-ip>`
-   with the host address your UniFi devices can reach, usually its LAN IP:
+1. Next to `docker-compose.yaml`, copy the example to `.env`:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Change `UOS_SYSTEM_IP` to the host address your UniFi devices can reach,
+   usually its LAN IP:
 
    ```dotenv
    UOS_SYSTEM_IP=<host-ip>
@@ -23,11 +29,15 @@ You need Docker with the Compose plugin on Linux and a copy of
    `latest` or per-architecture tags.
 
    To select another version from [Releases](https://github.com/jiriks74/unify-os/releases),
-   add an optional image override, replacing `<release>` with its version:
+   set `UNIFI_IMAGE_VERSION` to its full release tag, including the `v` prefix
+   and any packaging revision:
 
    ```dotenv
-   UNIFI_IMAGE=ghcr.io/jiriks74/unify-os:v<release>
+   UNIFI_IMAGE_VERSION=v5.1.42-1
    ```
+
+   This selects the same release for the server and discovery images. The
+   setting is optional; omitting it uses the defaults in Compose.
 
 2. Pull the image and start the server:
 
@@ -92,9 +102,8 @@ also apply to discovery and its UDP replies; enabling the profile does not
 relay broadcasts across routed VLANs. Mobile direct-connect to a known
 console is a separate DNS/HTTPS path; see the [networking audit](docs/port-audit.md).
 
-Use the same release version for both images. To override the helper image,
-set `UNIFI_DISCOVERY_IMAGE=ghcr.io/jiriks74/unify-os-discovery:v<release>` in
-`.env`. Users leaving the profile disabled need only the server image.
+`UNIFI_IMAGE_VERSION` selects the same release for both images. Users leaving
+the profile disabled need only the server image.
 
 The helper keeps the vendor's environment interface. Set overrides in `.env`:
 
@@ -184,9 +193,8 @@ older image afterwards may not work without restoring a backup.
 
 To move to a newer release:
 
-1. Set `UNIFI_IMAGE` in `.env` to the full new image reference:
-   `ghcr.io/jiriks74/unify-os:v<release>`.
-   If using discovery, set `UNIFI_DISCOVERY_IMAGE` to its matching release.
+1. Set `UNIFI_IMAGE_VERSION` in `.env` to the new release tag, such as
+   `v5.1.42-1`. This updates the selection for both images.
 2. Pull the image and recreate the container:
 
    ```bash
@@ -208,9 +216,24 @@ nix build .
 docker load < result
 ```
 
-This loads a tag such as `unify-os:5.1.42-amd64`. Set `UNIFI_IMAGE` in
-`.env` to the tag `docker load` printed, then run `docker compose up -d`.
-Skip `docker compose pull` for local images.
+This loads a tag such as `unify-os:5.1.42-amd64`. The deployment's
+`UNIFI_IMAGE_VERSION` setting selects GHCR tags. To use local images, create
+`docker-compose.override.yaml` next to `docker-compose.yaml`:
+
+```yaml
+services:
+  unify-os:
+    image: unify-os:5.1.42-amd64
+    pull_policy: never
+  unify-os-discovery:
+    image: unify-os-discovery:5.1.42-amd64
+    pull_policy: never
+```
+
+Replace the example image tags with those printed by `docker load` for your
+version and architecture. Compose automatically reads this override file.
+Start the server with `docker compose up -d`; skip `docker compose pull`
+for local images.
 
 To build and load the native discovery image separately:
 
@@ -219,14 +242,14 @@ nix build .#discovery-image --out-link result-discovery
 docker load --input result-discovery
 ```
 
-Set `UNIFI_DISCOVERY_IMAGE` to the printed local tag, then enable the profile
-with `docker compose --profile discovery up -d`.
+Set the discovery image in the override file to the printed local tag, then
+enable the profile with `docker compose --profile discovery up -d`.
 
 You can also load the archive for your architecture from a
 [GitHub Release](https://github.com/jiriks74/unify-os/releases).
 Check its hash against `SHA256SUMS` from the same release before loading it
 with `docker load --input <archive>`. Use the local image tag printed by
-`docker load` in `.env`, then start Compose without pulling.
+`docker load` in the override file, then start Compose without pulling.
 
 ## More documentation
 

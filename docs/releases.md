@@ -48,8 +48,9 @@ grant its workflows write access. See
 
 Update both default image tags in [docker-compose.yaml](../docker-compose.yaml)
 to the intended release, then review and merge the changes into `main`.
-The initial default is `ghcr.io/jiriks74/unify-os:v5.1.42`; that tag must
-be published before the default image can be pulled.
+The initial default is `v5.1.42`; that tag must be published for both images
+before it can be pulled. Deployments can select another release for both
+images with `UNIFI_IMAGE_VERSION` in `.env`.
 
 From the commit you want to release, create and push a new tag. For example:
 

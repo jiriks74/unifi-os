@@ -1,6 +1,6 @@
 services:
   unify-os:
-    image: "${UNIFI_IMAGE:-ghcr.io/jiriks74/unify-os:v5.1.42}"
+    image: "ghcr.io/jiriks74/unify-os:${UNIFI_IMAGE_VERSION:-v5.1.42}"
     cgroup: host
     restart: unless-stopped
     healthcheck:
@@ -67,7 +67,7 @@ services:
       UOS_SYSTEM_IP: "${UOS_SYSTEM_IP:?Set UOS_SYSTEM_IP to the host IP reachable by your devices}"
 
   unify-os-discovery:
-    image: "${UNIFI_DISCOVERY_IMAGE:-ghcr.io/jiriks74/unify-os-discovery:v5.1.42}"
+    image: "ghcr.io/jiriks74/unify-os-discovery:${UNIFI_IMAGE_VERSION:-v5.1.42}"
     profiles: [discovery]
     # Shares host interfaces; ports below are allocated directly, not published.
     # UDP 10001: UniFi discovery socket used during scans; must be free on the host.
