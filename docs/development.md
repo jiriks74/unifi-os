@@ -77,14 +77,21 @@ bash tests/smoke.sh "unify-os:$(nix eval --raw .#default.imageTag)"
 volumes, disables container restarts, and publishes port 443 on a
 dynamically assigned loopback port.
 
-The test override supplies a healthcheck for each required service and the
-vendor's HTTP `/api/ping` endpoint. `docker-compose up --wait` allows ten minutes
-for the container to become healthy. The script then checks published HTTPS and
+The deployment healthcheck checks the five required services and the vendor's
+HTTP `/api/ping` endpoint every 30 seconds, with a ten-second timeout, five-minute
+startup grace period, and three consecutive failures before marking the container
+unhealthy. The restart policy acts on container exits; unhealthy status alone
+does not restart it.
+
+The test override inherits the same probe, checks every two seconds with no
+startup grace period, and allows 300 consecutive failures.
+`docker-compose up --wait` allows ten minutes for the container to become healthy.
+The script then checks published HTTPS and
 Network's loopback HTTP `/status` endpoint on port 8080, requiring
 `meta.server_running` to be true and a running container with no restarts.
 Network restricts its HTTPS routes on port 8443, where `/` returns 404.
-Logs, the journal,
-and container inspection are saved before cleanup, including on failure.
+Logs, the journal, and container inspection are saved before cleanup, including
+on failure.
 
 The diagnostics include `tcp-listeners.log` and `udp-sockets.log` from `ss`,
 with numeric ports and available process owners. These inventories provide a

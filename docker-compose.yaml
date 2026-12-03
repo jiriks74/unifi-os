@@ -3,6 +3,20 @@ services:
     image: "${UNIFI_IMAGE:-ghcr.io/jiriks74/unify-os:v5.1.42}"
     cgroup: host
     restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          systemctl is-active --quiet unifi-core &&
+          systemctl is-active --quiet unifi &&
+          systemctl is-active --quiet nginx &&
+          systemctl is-active --quiet postgresql &&
+          systemctl is-active --quiet rabbitmq-server &&
+          curl --noproxy '*' -fsS --max-time 5 -o /dev/null http://127.0.0.1/api/ping
+      interval: 30s
+      timeout: 10s
+      start_period: 5m
+      retries: 3
     cap_add:
       - NET_RAW
       - NET_ADMIN
