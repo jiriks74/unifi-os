@@ -4,7 +4,7 @@ set -euo pipefail
 image=${1:?Usage: bash tests/smoke.sh IMAGE}
 root=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
 IFS= read -r run_id < /proc/sys/kernel/random/uuid
-project="unify-smoke-$run_id"
+project="unifi-smoke-$run_id"
 export UNIFI_IMAGE="$image" UOS_SYSTEM_IP=127.0.0.1
 log_dir=${SMOKE_LOG_DIR:-"$root/.build/$project"}
 mkdir -p "$log_dir"
@@ -19,7 +19,7 @@ cleanup() {
     trap - EXIT
     set +e
     compose logs --no-color --timestamps > "$log_dir/compose.log" 2>&1
-    container=$(compose ps --all --quiet unify-os)
+    container=$(compose ps --all --quiet unifi-os)
     if [[ -n $container ]]; then
         docker inspect "$container" > "$log_dir/inspect.json" 2>&1
         docker exec "$container" journalctl --no-pager --boot --lines=200 > "$log_dir/journal.log" 2>&1
@@ -39,12 +39,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 printf 'Smoke diagnostics: %s\n' "$log_dir"
-compose up --wait --wait-timeout 600 --pull never unify-os 2>&1 | tee "$log_dir/startup.log"
-address=$(compose port unify-os 443)
+compose up --wait --wait-timeout 600 --pull never unifi-os 2>&1 | tee "$log_dir/startup.log"
+address=$(compose port unifi-os 443)
 printf 'Checking published HTTPS endpoint: https://%s/ (container port 443)\n' "$address"
 curl --noproxy '*' -kfsSL --max-redirs 10 --connect-timeout 5 --max-time 15 \
     --output /dev/null "https://$address/" 2>&1 | tee "$log_dir/https-443.log"
-container=$(compose ps --quiet unify-os)
+container=$(compose ps --quiet unifi-os)
 # Network restricts its HTTPS routes; its startup status endpoint accepts loopback HTTP.
 printf 'Checking Network status: http://127.0.0.1:8080/status inside the container\n'
 docker exec "$container" curl --noproxy '*' -fsS --connect-timeout 5 --max-time 15 \

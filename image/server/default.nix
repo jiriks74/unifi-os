@@ -80,7 +80,7 @@ let
       '';
 in
 (dockerTools.buildImage {
-  name = "unify-os";
+  name = "unifi-os";
   tag = "${version}-${architecture}";
   fromImage = "${vendor}/image.tar.gz";
   copyToRoot = patches;

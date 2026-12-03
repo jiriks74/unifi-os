@@ -1,6 +1,6 @@
 services:
-  unify-os:
-    image: "ghcr.io/jiriks74/unify-os:${UNIFI_IMAGE_VERSION:-v5.1.42}"
+  unifi-os:
+    image: "ghcr.io/jiriks74/unifi-os:${UNIFI_IMAGE_VERSION:-v5.1.42}"
     cgroup: host
     restart: unless-stopped
     healthcheck:
@@ -66,14 +66,14 @@ services:
     environment:
       UOS_SYSTEM_IP: "${UOS_SYSTEM_IP:?Set UOS_SYSTEM_IP to the host IP reachable by your devices}"
 
-  unify-os-discovery:
-    image: "ghcr.io/jiriks74/unify-os-discovery:${UNIFI_IMAGE_VERSION:-v5.1.42}"
+  unifi-os-discovery:
+    image: "ghcr.io/jiriks74/unifi-os-discovery:${UNIFI_IMAGE_VERSION:-v5.1.42}"
     profiles: [discovery]
     # Shares host interfaces; ports below are allocated directly, not published.
     # UDP 10001: UniFi discovery socket used during scans; must be free on the host.
     # TCP 11002: Core's discovery API, bound to UOS_SYSTEM_IP.
     # Scan replies also use kernel-allocated UDP ports; see image/discovery/ports.json.
-    # Passive traffic is forwarded to host 127.0.0.1:10003, published by unify-os.
+    # Passive traffic is forwarded to host 127.0.0.1:10003, published by unifi-os.
     network_mode: host
     restart: unless-stopped
     environment:

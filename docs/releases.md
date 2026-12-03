@@ -35,9 +35,9 @@ permissions; YAML restrictions alone do not isolate publishing from them.
 
 ### GHCR access
 
-The image names are `ghcr.io/jiriks74/unify-os` and
-`ghcr.io/jiriks74/unify-os-discovery`. First publication using `GITHUB_TOKEN`
-links each package to the [workflow repository](https://github.com/jiriks74/unify-os).
+The image names are `ghcr.io/jiriks74/unifi-os` and
+`ghcr.io/jiriks74/unifi-os-discovery`. First publication using `GITHUB_TOKEN`
+links each package to the [workflow repository](https://github.com/jiriks74/unifi-os).
 
 New GHCR packages default to private. Change visibility to **Public** for
 anonymous pulls. For an existing package, connect it to this repository and
@@ -67,14 +67,14 @@ both architectures pass.
 
 For `v5.1.42`, the outputs are:
 
-- GHCR image `ghcr.io/jiriks74/unify-os:v5.1.42`, containing amd64 and arm64.
-- GHCR image `ghcr.io/jiriks74/unify-os-discovery:v5.1.42`, containing both architectures.
+- GHCR image `ghcr.io/jiriks74/unifi-os:v5.1.42`, containing amd64 and arm64.
+- GHCR image `ghcr.io/jiriks74/unifi-os-discovery:v5.1.42`, containing both architectures.
   Platform images are uploaded as components of the manifest; no
   architecture-specific or `latest` registry tags are created.
-- GitHub Release assets `unify-os-v5.1.42-amd64.tar.gz`,
-  `unify-os-v5.1.42-arm64.tar.gz`,
-  `unify-os-discovery-v5.1.42-amd64.tar.gz`,
-  `unify-os-discovery-v5.1.42-arm64.tar.gz`, and `SHA256SUMS`.
+- GitHub Release assets `unifi-os-v5.1.42-amd64.tar.gz`,
+  `unifi-os-v5.1.42-arm64.tar.gz`,
+  `unifi-os-discovery-v5.1.42-amd64.tar.gz`,
+  `unifi-os-discovery-v5.1.42-arm64.tar.gz`, and `SHA256SUMS`.
 
 ### Release repository fixes for the same UOS version
 
@@ -88,10 +88,10 @@ git push origin v5.1.42-1
 ```
 
 This publishes a separate GitHub Release and two multi-platform images:
-`ghcr.io/jiriks74/unify-os:v5.1.42-1` and
-`ghcr.io/jiriks74/unify-os-discovery:v5.1.42-1`. Archive names include the full
-release tag, such as `unify-os-v5.1.42-1-amd64.tar.gz` and
-`unify-os-discovery-v5.1.42-1-arm64.tar.gz`. Existing releases remain available.
+`ghcr.io/jiriks74/unifi-os:v5.1.42-1` and
+`ghcr.io/jiriks74/unifi-os-discovery:v5.1.42-1`. Archive names include the full
+release tag, such as `unifi-os-v5.1.42-1-amd64.tar.gz` and
+`unifi-os-discovery-v5.1.42-1-arm64.tar.gz`. Existing releases remain available.
 
 The suffix is this project's packaging revision, even though SemVer syntax
 treats `-1` as a prerelease suffix. These are normal releases. When upgrading
@@ -100,7 +100,7 @@ The installer updater continues to track only upstream versions.
 
 Local Nix-built archive tags and the application's version fields still use
 the upstream version. Loading the server archive from `v5.1.42-1` therefore
-creates `unify-os:5.1.42-amd64` or `unify-os:5.1.42-arm64` locally; the
+creates `unifi-os:5.1.42-amd64` or `unifi-os:5.1.42-arm64` locally; the
 discovery archive follows the same convention. Published GHCR tags include
 the packaging revision.
 

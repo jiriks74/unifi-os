@@ -15,7 +15,7 @@ These are publication settings, not proof that every optional feature has a
 listener before setup. [L1, L2]
 
 **LAN discovery uses a separate, optional image.** The server preserves the
-vendor payload; `unify-os-discovery` packages the installer helper and its
+vendor payload; `unifi-os-discovery` packages the installer helper and its
 runtime libraries. The Compose `discovery` profile places it on the host
 network and points its API at the private address reachable by Core.
 Publishing UDP 10003 alone does not provide scanning or the helper API.

@@ -24,11 +24,11 @@ You need Docker with the Compose plugin on Linux and copies of
    UOS_SYSTEM_IP=<host-ip>
    ```
 
-   Compose uses the version-pinned `ghcr.io/jiriks74/unify-os` image in
+   Compose uses the version-pinned `ghcr.io/jiriks74/unifi-os` image in
    [docker-compose.yaml](docker-compose.yaml) by default. There are no
    `latest` or per-architecture tags.
 
-   To select another version from [Releases](https://github.com/jiriks74/unify-os/releases),
+   To select another version from [Releases](https://github.com/jiriks74/unifi-os/releases),
    set `UNIFI_IMAGE_VERSION` to its full release tag, including the `v` prefix
    and any packaging revision:
 
@@ -73,7 +73,7 @@ override to check when migrating from another controller.
 
 ## Optional LAN discovery
 
-The separate `ghcr.io/jiriks74/unify-os-discovery` image contains the vendor
+The separate `ghcr.io/jiriks74/unifi-os-discovery` image contains the vendor
 discovery helper and its runtime libraries. It runs directly, without the
 server's systemd or databases. Enable it with the `discovery` profile:
 
@@ -82,11 +82,11 @@ docker compose --profile discovery pull
 docker compose --profile discovery up -d
 ```
 
-The service `unify-os-discovery` shares the host network. It allocates TCP
+The service `unifi-os-discovery` shares the host network. It allocates TCP
 11002 for Core's helper API and uses UDP 10001 during discovery scans.
 The UDP socket need not exist before a scan is requested. Its
 passive forwarding targets host loopback UDP 10003, already published by
-`unify-os`. Scans also use dynamically allocated UDP sockets. The documented
+`unifi-os`. Scans also use dynamically allocated UDP sockets. The documented
 [listener list](image/discovery/ports.json) is checked by CI.
 
 Compose uses `UOS_SYSTEM_IP` for both the helper's API bind address and Core's
@@ -133,7 +133,7 @@ for the other internal and public listeners.
 ## Logs
 
 ```bash
-docker compose logs -f unify-os
+docker compose logs -f unifi-os
 ```
 
 The output combines the systemd journal with these log files:
@@ -149,7 +149,7 @@ container.
 Discovery logs, including startup failures, go to container stdout by default:
 
 ```bash
-docker compose logs -f unify-os-discovery
+docker compose logs -f unifi-os-discovery
 ```
 
 The image links `/tmp/uos-discovery-client.log` to `/dev/stdout`, so the
@@ -228,17 +228,17 @@ nix build .
 docker load < result
 ```
 
-This loads a tag such as `unify-os:5.1.42-amd64`. The deployment's
+This loads a tag such as `unifi-os:5.1.42-amd64`. The deployment's
 `UNIFI_IMAGE_VERSION` setting selects GHCR tags. To use local images, create
 `docker-compose.override.yaml` next to `docker-compose.yaml`:
 
 ```yaml
 services:
-  unify-os:
-    image: unify-os:5.1.42-amd64
+  unifi-os:
+    image: unifi-os:5.1.42-amd64
     pull_policy: never
-  unify-os-discovery:
-    image: unify-os-discovery:5.1.42-amd64
+  unifi-os-discovery:
+    image: unifi-os-discovery:5.1.42-amd64
     pull_policy: never
 ```
 
@@ -258,7 +258,7 @@ Set the discovery image in the override file to the printed local tag, then
 enable the profile with `docker compose --profile discovery up -d`.
 
 You can also load the archive for your architecture from a
-[GitHub Release](https://github.com/jiriks74/unify-os/releases).
+[GitHub Release](https://github.com/jiriks74/unifi-os/releases).
 Check its hash against `SHA256SUMS` from the same release before loading it
 with `docker load --input <archive>`. Use the local image tag printed by
 `docker load` in the override file, then start Compose without pulling.

@@ -54,15 +54,15 @@ jobs:
       - name: Build and load images
         id: image
         run: |
-          archive="$RUNNER_TEMP/unify-os-$ARCH.tar.gz"
+          archive="$RUNNER_TEMP/unifi-os-$ARCH.tar.gz"
           nix build --print-build-logs ".#image-$ARCH" --out-link "$archive"
-          image="unify-os:$(nix eval --raw ".#image-$ARCH.imageTag")"
+          image="unifi-os:$(nix eval --raw ".#image-$ARCH.imageTag")"
           docker load --input "$archive"
           test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
           printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
-          discovery_archive="$RUNNER_TEMP/unify-os-discovery-$ARCH.tar.gz"
+          discovery_archive="$RUNNER_TEMP/unifi-os-discovery-$ARCH.tar.gz"
           nix build --print-build-logs ".#discovery-image-$ARCH" --out-link "$discovery_archive"
-          discovery_image="unify-os-discovery:$(nix eval --raw ".#discovery-image-$ARCH.imageTag")"
+          discovery_image="unifi-os-discovery:$(nix eval --raw ".#discovery-image-$ARCH.imageTag")"
           docker load --input "$discovery_archive"
           test "$(docker image inspect --format '{{.Architecture}}' "$discovery_image")" = "$ARCH"
           printf 'discovery_image=%s\n' "$discovery_image" >> "$GITHUB_OUTPUT"
@@ -85,8 +85,8 @@ jobs:
         with:
           name: image-${{ matrix.arch }}
           path: |
-            ${{ runner.temp }}/unify-os-${{ matrix.arch }}.tar.gz
-            ${{ runner.temp }}/unify-os-discovery-${{ matrix.arch }}.tar.gz
+            ${{ runner.temp }}/unifi-os-${{ matrix.arch }}.tar.gz
+            ${{ runner.temp }}/unifi-os-discovery-${{ matrix.arch }}.tar.gz
           compression-level: 0
           retention-days: 1
           if-no-files-found: error

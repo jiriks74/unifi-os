@@ -4,7 +4,7 @@ set -euo pipefail
 image=${1:?Usage: bash tests/discovery.sh IMAGE}
 root=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
 IFS= read -r run_id < /proc/sys/kernel/random/uuid
-name="unify-discovery-$run_id"
+name="unifi-discovery-$run_id"
 log_dir=${DISCOVERY_LOG_DIR:-"$root/.build/$name"}
 mkdir -p "$log_dir"
 log_dir=$(realpath "$log_dir")

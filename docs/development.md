@@ -53,7 +53,7 @@ links point into the Nix store. Transfer the archive contents when moving an
 image to another machine.
 
 Local image names use the bundled UniFi version and architecture, such as
-`unify-os:5.1.42-arm64`. Print the native tag with:
+`unifi-os:5.1.42-arm64`. Print the native tag with:
 
 ```bash
 nix eval --raw .#default.imageTag
@@ -69,7 +69,7 @@ configuration.
 nix develop
 nix build .
 docker load --input result
-bash tests/smoke.sh "unify-os:$(nix eval --raw .#default.imageTag)"
+bash tests/smoke.sh "unifi-os:$(nix eval --raw .#default.imageTag)"
 ```
 
 [tests/smoke.sh](../tests/smoke.sh) combines the deployment Compose file with
@@ -100,7 +100,7 @@ baseline for the server image without imposing a fixed list on optional
 services. Socket listings remain useful when container permissions prevent
 process-owner details from being shown.
 
-The script prints the diagnostics directory under `.build/unify-smoke-*`.
+The script prints the diagnostics directory under `.build/unifi-smoke-*`.
 Set `SMOKE_LOG_DIR` to choose another location. This test covers a fresh boot;
 device adoption, upgrades, and persistence across recreation need their own
 runtime verification.
@@ -111,7 +111,7 @@ runtime verification.
 nix develop
 nix build .#discovery-image --out-link result-discovery
 docker load --input result-discovery
-bash tests/discovery.sh "unify-os-discovery:$(nix eval --raw .#discovery-image.imageTag)"
+bash tests/discovery.sh "unifi-os-discovery:$(nix eval --raw .#discovery-image.imageTag)"
 ```
 
 This needs a local Linux Docker daemon and passwordless `sudo` for `nsenter`.

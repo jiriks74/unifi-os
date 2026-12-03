@@ -39,7 +39,7 @@ let
   };
 in
 (dockerTools.buildImage {
-  name = "unify-os-discovery";
+  name = "unifi-os-discovery";
   tag = "${version}-${architecture}";
   inherit architecture;
   copyToRoot = helper;
