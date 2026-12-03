@@ -1,8 +1,11 @@
 # CI and releases
 
 The workflows assume `main` as the default branch. Releases use
-`vMAJOR.MINOR.PATCH` tags that follow the UniFi OS Server installer version in
-[image/sources.nix](../image/sources.nix) as closely as possible. The first release is `v5.1.42`.
+`vMAJOR.MINOR.PATCH` tags matching the UniFi OS Server installer version in
+[image/sources.nix](../image/sources.nix), with an optional `-N` packaging
+revision for repository fixes. For example, `v5.1.42`, `v5.1.42-1`, and
+`v5.1.42-2` all bundle UOS 5.1.42. Revisions start at 1 and increase for each
+release using the same upstream version.
 
 ## Configure the repository
 
@@ -56,7 +59,8 @@ git push origin v5.1.42
 ```
 
 [release.yml](../.github/workflows/release.yml) accepts numeric
-`vMAJOR.MINOR.PATCH` tags and requires the tagged commit to be an ancestor of
+`vMAJOR.MINOR.PATCH` and `vMAJOR.MINOR.PATCH-N` tags, where `N` is a positive
+integer without leading zeros, and requires the tagged commit to be an ancestor of
 `origin/main`. It invokes the shared build workflow, then publishes only after
 both architectures pass.
 
@@ -70,6 +74,36 @@ For `v5.1.42`, the outputs are:
   `unify-os-v5.1.42-arm64.tar.gz`,
   `unify-os-discovery-v5.1.42-amd64.tar.gz`,
   `unify-os-discovery-v5.1.42-arm64.tar.gz`, and `SHA256SUMS`.
+
+### Release repository fixes for the same UOS version
+
+Keep `image/sources.nix` unchanged when only this repository's patches or
+packaging change. Update both Compose image defaults to the new revision and
+merge the fixes into `main`, then create a new tag:
+
+```bash
+git tag v5.1.42-1
+git push origin v5.1.42-1
+```
+
+This publishes a separate GitHub Release and two multi-platform images:
+`ghcr.io/jiriks74/unify-os:v5.1.42-1` and
+`ghcr.io/jiriks74/unify-os-discovery:v5.1.42-1`. Archive names include the full
+release tag, such as `unify-os-v5.1.42-1-amd64.tar.gz` and
+`unify-os-discovery-v5.1.42-1-arm64.tar.gz`. Existing releases remain available.
+
+The suffix is this project's packaging revision, even though SemVer syntax
+treats `-1` as a prerelease suffix. These are normal releases. When upgrading
+UOS, start with the new upstream version's base tag, such as `v5.1.43`.
+The installer updater continues to track only upstream versions.
+
+Local Nix-built archive tags and the application's version fields still use
+the upstream version. Loading the server archive from `v5.1.42-1` therefore
+creates `unify-os:5.1.42-amd64` or `unify-os:5.1.42-arm64` locally; the
+discovery archive follows the same convention. Published GHCR tags include
+the packaging revision.
+
+### Release notes and publication
 
 Release notes use the locked Nixpkgs `git-cliff` with upstream defaults. Use
 Conventional Commit messages; non-conventional messages are omitted from the

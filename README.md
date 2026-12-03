@@ -40,8 +40,10 @@ You need Docker with the Compose plugin on Linux and a copy of
    itself. The first start takes a few minutes, so the page may not respond
    right away.
 
-Release tags follow the bundled UniFi OS Server installer version as closely
-as possible, starting with `v5.1.42` for UniFi OS Server 5.1.42.
+Release tags identify the bundled UniFi OS Server version. Packaging revisions
+such as `v5.1.42-1` and `v5.1.42-2` include repository fixes while still bundling
+UOS 5.1.42. Use the full release tag when selecting either image; see
+[publishing releases](docs/releases.md#release-repository-fixes-for-the-same-uos-version).
 
 ## Adopt devices
 
