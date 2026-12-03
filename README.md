@@ -112,7 +112,7 @@ vendor settings can be overridden in `.env`:
 
 | Variable                             | Default        | Purpose                                                            |
 | ------------------------------------ | -------------- | ------------------------------------------------------------------ |
-| `DISCOVERY_CLIENT_LOG_PATH`          | `/tmp`         | Writable directory for `uos-discovery-client.log`.                 |
+| `DISCOVERY_CLIENT_LOG_PATH`          | `/tmp`         | Log directory; the default log file routes to container stdout.     |
 | `DISCOVERY_CLIENT_WSL_MACHINE_IP`    | `127.0.0.1`    | Forwarding destination IP; destination UDP port stays 10003.       |
 | `DISCOVERY_CLIENT_DISABLE_DISCOVERY` | Unset          | Vendor discovery-disable switch; leave unset for normal operation. |
 | `RUST_LOG`                           | Vendor default | Rust log filter, for example `debug`.                              |
@@ -146,10 +146,19 @@ File logs are replayed from the beginning on every container start, so lines
 you've already seen can appear again. Other vendor logs stay inside the
 container.
 
-The discovery helper writes `uos-discovery-client.log` in its configured log
-directory, `/tmp` by default. Its minimal image does not provide the server's
-log-following wrapper. To retain helper logs, mount a writable directory at
-the selected `DISCOVERY_CLIENT_LOG_PATH`.
+Discovery logs, including startup failures, go to container stdout by default:
+
+```bash
+docker compose logs -f unify-os-discovery
+```
+
+The image links `/tmp/uos-discovery-client.log` to `/dev/stdout`, so the
+vendor logger writes directly to stdout while the helper remains PID 1.
+Docker's logging driver handles retention and rotation.
+
+To use file logging instead, set `DISCOVERY_CLIENT_LOG_PATH` to another
+directory and mount writable storage there. That custom file is not forwarded
+to Docker logs. Mounting over `/tmp` also replaces the image's stdout link.
 
 ## Persistent state
 

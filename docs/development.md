@@ -125,6 +125,11 @@ throughout the scan and compares protocol/port pairs with
 Kernel-assigned ports and Docker's embedded DNS are excluded. API responses,
 the socket listing, and expected/actual port lists are saved in diagnostics.
 
+The check also requires startup messages in Docker logs. A second helper shares
+the first helper's network namespace to force a TCP bind failure; it must exit
+with status 1 and print the error to the captured container output. Both
+containers are removed during cleanup.
+
 CI runs the check on both native architectures. It does not test discovery
 across a physical LAN or routed VLANs; see the [networking audit](port-audit.md).
 
