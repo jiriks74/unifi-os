@@ -66,8 +66,8 @@ For `v5.1.42`, the outputs are:
 - GHCR image `ghcr.io/jiriks74/unify-os-discovery:v5.1.42`, containing both architectures.
   Platform images are uploaded as components of the manifest; no
   architecture-specific or `latest` registry tags are created.
-- GitHub Release assets `unifi-os-server-v5.1.42-amd64.tar.gz`,
-  `unifi-os-server-v5.1.42-arm64.tar.gz`,
+- GitHub Release assets `unify-os-v5.1.42-amd64.tar.gz`,
+  `unify-os-v5.1.42-arm64.tar.gz`,
   `unify-os-discovery-v5.1.42-amd64.tar.gz`,
   `unify-os-discovery-v5.1.42-arm64.tar.gz`, and `SHA256SUMS`.
 

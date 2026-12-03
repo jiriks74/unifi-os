@@ -53,7 +53,7 @@ links point into the Nix store. Transfer the archive contents when moving an
 image to another machine.
 
 Local image names use the bundled UniFi version and architecture, such as
-`unifi-os-server:5.1.42-arm64`. Print the native tag with:
+`unify-os:5.1.42-arm64`. Print the native tag with:
 
 ```bash
 nix eval --raw .#default.imageTag
@@ -69,7 +69,7 @@ configuration.
 nix develop
 nix build .
 docker load --input result
-bash tests/smoke.sh "unifi-os-server:$(nix eval --raw .#default.imageTag)"
+bash tests/smoke.sh "unify-os:$(nix eval --raw .#default.imageTag)"
 ```
 
 [tests/smoke.sh](../tests/smoke.sh) combines the deployment Compose file with

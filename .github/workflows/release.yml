@@ -34,7 +34,7 @@ jobs:
         run: |
           mkdir release-assets
           for arch in amd64 arm64; do
-            for name in unifi-os-server unify-os-discovery; do
+            for name in unify-os unify-os-discovery; do
               mv "images/image-$arch/$name-$arch.tar.gz" \
                 "release-assets/$name-$GITHUB_REF_NAME-$arch.tar.gz"
             done
@@ -60,7 +60,7 @@ jobs:
           podman manifest create "$discovery_image"
           for arch in amd64 arm64; do
             podman manifest add "$image" \
-              "docker-archive:release-assets/unifi-os-server-$GITHUB_REF_NAME-$arch.tar.gz"
+              "docker-archive:release-assets/unify-os-$GITHUB_REF_NAME-$arch.tar.gz"
             podman manifest add "$discovery_image" \
               "docker-archive:release-assets/unify-os-discovery-$GITHUB_REF_NAME-$arch.tar.gz"
           done
