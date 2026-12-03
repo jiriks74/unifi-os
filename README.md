@@ -206,7 +206,7 @@ nix build .
 docker load < result
 ```
 
-This loads a tag such as `unifi-os-server:5.1.42-amd64`. Set `UNIFI_IMAGE` in
+This loads a tag such as `unify-os:5.1.42-amd64`. Set `UNIFI_IMAGE` in
 `.env` to the tag `docker load` printed, then run `docker compose up -d`.
 Skip `docker compose pull` for local images.
 

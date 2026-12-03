@@ -46,7 +46,7 @@ let
   # Compress the cached base archive to save store space; dockerTools unpacks it.
   # gzip -n omits the source filename and timestamp from the compressed archive.
   vendor =
-    runCommand "unifi-os-server-vendor-${version}-${architecture}"
+    runCommand "unifi-os-vendor-${version}-${architecture}"
       {
         nativeBuildInputs = [
           libarchive
@@ -57,7 +57,7 @@ let
         mkdir -p "$out" oci
         bsdtar -xOf ${src} image.tar | tar --no-same-owner -xf - -C oci
         skopeo --insecure-policy --tmpdir "$TMPDIR" --override-arch ${architecture} copy oci:oci \
-          docker-archive:image.tar:unifi-os-server-vendor:${version}
+          docker-archive:image.tar:unifi-os-vendor:${version}
         gzip -n < image.tar > "$out/image.tar.gz"
       '';
 
@@ -65,7 +65,7 @@ let
   # Keep the official Node binary's vendor-compatible loader and library paths;
   # patching it against the build machine's Nix libraries would change the runtime.
   patches =
-    runCommand "unifi-os-server-patches-${architecture}"
+    runCommand "unifi-os-patches-${architecture}"
       {
         nativeBuildInputs = [ xz ];
       }
@@ -80,7 +80,7 @@ let
       '';
 in
 (dockerTools.buildImage {
-  name = "unifi-os-server";
+  name = "unify-os";
   tag = "${version}-${architecture}";
   fromImage = "${vendor}/image.tar.gz";
   copyToRoot = patches;
