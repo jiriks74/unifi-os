@@ -17,8 +17,8 @@ You need Docker with the Compose plugin on Linux and copies of
    cp .env.example .env
    ```
 
-   Change `UOS_SYSTEM_IP` to the host address your UniFi devices can reach,
-   usually its LAN IP:
+   Change `UOS_SYSTEM_IP` to the host's LAN IPv4 address, assigned to one of
+   its interfaces and reachable by your UniFi devices:
 
    ```dotenv
    UOS_SYSTEM_IP=<host-ip>
@@ -83,19 +83,21 @@ docker compose --profile discovery up -d
 ```
 
 The service `unify-os-discovery` shares the host network. It allocates TCP
-11002 for Core's private helper API and uses UDP 10001 during discovery scans.
+11002 for Core's helper API and uses UDP 10001 during discovery scans.
 The UDP socket need not exist before a scan is requested. Its
 passive forwarding targets host loopback UDP 10003, already published by
 `unify-os`. Scans also use dynamically allocated UDP sockets. The documented
 [listener list](image/discovery/ports.json) is checked by CI.
 
+Compose uses `UOS_SYSTEM_IP` for both the helper's API bind address and Core's
+`host.docker.internal` hostname. Enabling the profile needs no Docker gateway
+address or additional discovery setting. The IP must belong to this host;
+a public NAT address or loopback address cannot provide this connection.
+
 > [!IMPORTANT]
-> `DISCOVERY_CLIENT_SERVER_HOST` must be the address that `host.docker.internal`
-> resolves to inside `unify-os`. Compose defaults to Docker's usual
-> `172.17.0.1`. Check your deployment with
-> `docker compose exec unify-os getent ahostsv4 host.docker.internal` and set
-> `DISCOVERY_CLIENT_SERVER_HOST` in `.env` if it differs. Keep the helper API on that
-> private address rather than binding it to every host interface.
+> The helper API on TCP 11002 has no authentication and is reachable on the
+> selected LAN address, subject to the host firewall. Keep it off untrusted
+> networks. It allows callers to list interfaces and request discovery scans.
 
 The host must have an interface on each LAN/VLAN to scan. Host firewall rules
 also apply to discovery and its UDP replies; enabling the profile does not
@@ -105,11 +107,11 @@ console is a separate DNS/HTTPS path; see the [networking audit](docs/port-audit
 `UNIFI_IMAGE_VERSION` selects the same release for both images. Users leaving
 the profile disabled need only the server image.
 
-The helper keeps the vendor's environment interface. Set overrides in `.env`:
+Compose derives `DISCOVERY_CLIENT_SERVER_HOST` from `UOS_SYSTEM_IP`. The other
+vendor settings can be overridden in `.env`:
 
 | Variable                             | Default        | Purpose                                                            |
 | ------------------------------------ | -------------- | ------------------------------------------------------------------ |
-| `DISCOVERY_CLIENT_SERVER_HOST`       | `172.17.0.1`   | API bind address in Compose; must match the private host gateway.  |
 | `DISCOVERY_CLIENT_LOG_PATH`          | `/tmp`         | Writable directory for `uos-discovery-client.log`.                 |
 | `DISCOVERY_CLIENT_WSL_MACHINE_IP`    | `127.0.0.1`    | Forwarding destination IP; destination UDP port stays 10003.       |
 | `DISCOVERY_CLIENT_DISABLE_DISCOVERY` | Unset          | Vendor discovery-disable switch; leave unset for normal operation. |
@@ -118,7 +120,8 @@ The helper keeps the vendor's environment interface. Set overrides in `.env`:
 
 Compose passes the optional switches only when set. Use the profile to choose
 whether the helper runs. When using the helper image without Compose, its API
-bind defaults to the vendor's loopback address, rather than `172.17.0.1`.
+bind defaults to the vendor's loopback address. Set
+`DISCOVERY_CLIENT_SERVER_HOST` explicitly for standalone use.
 Only the log directory and default forwarding host are set by the image.
 
 The server's optional SNMP mapping is commented out in Compose. Enable it only

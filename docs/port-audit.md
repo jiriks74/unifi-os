@@ -81,11 +81,16 @@ including access to host loopback services. This explains how the native
 design can accommodate a discovery API bound only to host `127.0.0.1`; the
 actual 5.1.42 runtime path remains untraced. [S9]
 
-On Linux Docker Engine, this repository's `extra_hosts` entries instead map
-the two names to **`host-gateway`**, normally the default bridge's host IP.
-That is not host loopback and does not make a service bound only to host
-`127.0.0.1` reachable from the container. Hostnames alone therefore do not
-reproduce the native transport. [L2, S10]
+This repository maps `host.docker.internal` to the already-required
+`UOS_SYSTEM_IP` and binds the host helper's API to that same LAN address.
+This avoids assuming a Docker bridge subnet or requiring gateway discovery.
+`host.containers.internal` retains Docker's `host-gateway` mapping. Neither
+mapping makes a service bound only to host `127.0.0.1` reachable from the
+container or reproduces pasta's loopback translation. [L2, S10]
+
+`UOS_SYSTEM_IP` must be assigned to a host interface. The helper's
+unauthenticated TCP 11002 API is reachable on that address, subject to the
+host firewall; it permits interface enumeration and discovery scans. [L2, L4]
 
 Putting the server on Docker host networking would discard its current port
 translations, including `11443:443`. Only the optional discovery service uses

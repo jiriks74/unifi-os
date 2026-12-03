@@ -46,7 +46,7 @@ services:
       # Optional server SNMP polling; configure the agent's bind address and access first.
       # - "161:161/udp"
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "host.docker.internal:${UOS_SYSTEM_IP:?Set UOS_SYSTEM_IP to the host IP reachable by your devices}"
       - "host.containers.internal:host-gateway"
     volumes:
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
@@ -71,14 +71,14 @@ services:
     profiles: [discovery]
     # Shares host interfaces; ports below are allocated directly, not published.
     # UDP 10001: UniFi discovery socket used during scans; must be free on the host.
-    # TCP 11002: Core's discovery API, bound only to the configured private IP.
+    # TCP 11002: Core's discovery API, bound to UOS_SYSTEM_IP.
     # Scan replies also use kernel-allocated UDP ports; see image/discovery/ports.json.
     # Passive traffic is forwarded to host 127.0.0.1:10003, published by unify-os.
     network_mode: host
     restart: unless-stopped
     environment:
-      # Must match host.docker.internal inside unify-os (Docker's host-gateway).
-      DISCOVERY_CLIENT_SERVER_HOST: "${DISCOVERY_CLIENT_SERVER_HOST:-172.17.0.1}"
+      # Core's host.docker.internal alias uses the same host address.
+      DISCOVERY_CLIENT_SERVER_HOST: "${UOS_SYSTEM_IP:?Set UOS_SYSTEM_IP to the host IP reachable by your devices}"
       DISCOVERY_CLIENT_LOG_PATH: "${DISCOVERY_CLIENT_LOG_PATH:-/tmp}"
       DISCOVERY_CLIENT_WSL_MACHINE_IP: "${DISCOVERY_CLIENT_WSL_MACHINE_IP:-127.0.0.1}"
       DISCOVERY_CLIENT_DISABLE_DISCOVERY:
