@@ -125,10 +125,14 @@ throughout the scan and compares protocol/port pairs with
 Kernel-assigned ports and Docker's embedded DNS are excluded. API responses,
 the socket listing, and expected/actual port lists are saved in diagnostics.
 
-The check also requires startup messages in Docker logs. A second helper shares
-the first helper's network namespace to force a TCP bind failure; it must exit
-with status 1 and print the error to the captured container output. Both
-containers are removed during cleanup.
+The check also requires startup messages in the helper's dated log file. A
+second helper shares the first helper's network namespace to force a TCP bind
+failure and must exit with status 1 and report the bind error. Both containers'
+file logs and container output are captured before cleanup.
+
+In a local 6.0.24 reproduction, the failed helper exited with status 1 without
+logging the TCP bind error. The check still requires that diagnostic; capturing
+dated files does not resolve this vendor logging failure.
 
 CI runs the check on both native architectures. It does not test discovery
 across a physical LAN or routed VLANs; see the [networking audit](port-audit.md).
@@ -164,8 +168,6 @@ The package also exposes `passthru.updateScript`. If using `nix-update`, provide
 
 Other inputs are maintained separately:
 
-- Update **Node** in `image/server/default.nix`, checking both hashes against the Node release's
-  `SHASUMS256.txt`. Preserve compatibility with the vendor's native-addon ABI.
 - Update **Nixpkgs** with `nix flake update nixpkgs` and review `flake.lock`.
 - Keep the **image creation timestamp** fixed. Changing it changes the image
   and archive hashes even when the application payload is unchanged.
@@ -177,17 +179,21 @@ Review vendor migration requirements before building an upgrade. Use the
 
 [image/server/default.nix](../image/server/default.nix) extracts the installer's embedded OCI image without
 executing the installer. It preserves vendor layers, ownership, modes, and
-whiteouts, then adds a layer containing the local startup wrapper, the Node
-override, and [the Java mitigation drop-in](../image/server/unifi-java.conf).
+whiteouts, then adds a layer containing the local startup wrapper.
 
 [container-start.sh](../image/server/container-start.sh) creates an identity with the
 version-5 marker required by Network, sets `system_ip`, forwards native logs,
 and executes the unchanged vendor `/root/uos-entrypoint.sh`. The vendor helpers
 own service and database initialization.
 
-The Node override keeps the Node 24 native-addon ABI. The Java drop-in applies
-`-XX:-UseBASE64Intrinsics` without modifying the vendor service unit. Verify
-both assumptions when changing the vendor release.
+The image uses the vendor's Node and Java runtimes. Verify their security patch
+levels and application compatibility when changing the vendor release.
+
+Both 6.0.24 architectures bundle Node 24.22.1 and Temurin 25.0.5.1. These include
+the fixes for [Node2Shell](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)
+and [the Java Base64 intrinsic vulnerability](https://security-tracker.debian.org/tracker/CVE-2026-114938),
+so the earlier Node replacement and `-XX:-UseBASE64Intrinsics` drop-in are no
+longer needed for those vulnerabilities.
 
 [image/default.nix](../image/default.nix) selects the shared installer for the
 target platform and composes both images. [image/discovery/default.nix](../image/discovery/default.nix)
