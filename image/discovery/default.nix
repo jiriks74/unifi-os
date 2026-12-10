@@ -43,7 +43,7 @@ in
   tag = "${version}-${architecture}";
   inherit architecture;
   copyToRoot = helper;
-  created = "2026-11-30T19:00:00Z";
+  created = "2026-12-10T11:00:00Z";
   config = {
     Entrypoint = [ "/bin/uos-discovery" ];
     Env = [

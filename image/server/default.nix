@@ -58,7 +58,7 @@ in
   fromImage = "${vendor}/image.tar.gz";
   copyToRoot = patches;
   # A build-time clock value would change the image hash on every build.
-  created = "2026-11-30T19:00:00Z";
+  created = "2026-12-10T11:00:00Z";
   config = {
     # The wrapper prepares container settings, then invokes the vendor entrypoint.
     Entrypoint = [ "/usr/local/bin/container-start" ];
