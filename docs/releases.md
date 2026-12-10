@@ -173,7 +173,7 @@ Before publishing a new UniFi version:
 
 1. Review the vendor's release notes and migration requirements.
 2. Check that the installer still contains the expected OCI payload and that
-   the wrapper's Node ABI, Java options, and startup assumptions still apply.
+   its Node and Java patch levels and the wrapper's startup assumptions apply.
 3. Test a fresh boot and an upgrade using a copy of existing state.
 4. Recreate the container and verify its identity, application configuration,
    database state, and package cache. Test device adoption and the relevant

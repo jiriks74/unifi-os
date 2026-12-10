@@ -18,6 +18,9 @@ cleanup() {
         wait "$scan_pid" 2> /dev/null
     fi
     docker logs "$name" > "$log_dir/docker.log" 2>&1
+    mkdir -p "$log_dir/helper-logs" "$log_dir/bind-failure-logs"
+    docker cp "$name:/tmp/." "$log_dir/helper-logs" > /dev/null 2>&1
+    docker cp "$name-bind-failure:/tmp/." "$log_dir/bind-failure-logs" > /dev/null 2>&1
     docker inspect "$name" > "$log_dir/inspect.json" 2>&1
     docker rm --force "$name" "$name-bind-failure" > "$log_dir/cleanup.log" 2>&1 || cleanup_status=$?
     docker network rm "$name" >> "$log_dir/cleanup.log" 2>&1 || cleanup_status=$?
@@ -25,6 +28,7 @@ cleanup() {
     exit "$status"
 }
 trap cleanup EXIT
+trap 'printf "Discovery check failed at line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -94,8 +98,10 @@ diff -u "$log_dir/expected-ports" "$log_dir/actual-ports"
 # The helper must still be running and must not have restarted during the check.
 state=$(docker inspect --format '{{.State.Running}} {{.RestartCount}}' "$name")
 [[ $state == 'true 0' ]]
-docker logs "$name" > "$log_dir/docker.log" 2>&1
-grep --fixed-strings --quiet 'Starting UniFi OS discovery client' "$log_dir/docker.log"
+mkdir -p "$log_dir/helper-logs"
+docker cp "$name:/tmp/." "$log_dir/helper-logs" > /dev/null
+grep --fixed-strings --quiet 'Starting UniFi OS discovery client' \
+    "$log_dir"/helper-logs/uos-discovery-client.*.log
 
 # Sharing the running helper's network guarantees a TCP bind failure without touching the host.
 bind_status=0
@@ -103,6 +109,9 @@ timeout --kill-after=5 15 docker run --pull never --name "$name-bind-failure" \
     --network "container:$name" --env DISCOVERY_CLIENT_SERVER_HOST=127.0.0.1 \
     "$image" > "$log_dir/bind-failure.log" 2>&1 || bind_status=$?
 [[ $bind_status == 1 ]]
-grep --fixed-strings --quiet 'Failed to bind TCP listener' "$log_dir/bind-failure.log"
+mkdir -p "$log_dir/bind-failure-logs"
+docker cp "$name-bind-failure:/tmp/." "$log_dir/bind-failure-logs" > /dev/null
+grep --fixed-strings --quiet 'Failed to bind TCP listener' \
+    "$log_dir/bind-failure.log" "$log_dir"/bind-failure-logs/uos-discovery-client.*.log
 cat "$log_dir/actual-ports"
-printf 'PASS: discovery API, scan, listeners, and startup/failure logs\n'
+printf 'PASS: discovery API, scan, listeners, startup log, and bind failure\n'

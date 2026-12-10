@@ -1,43 +1,29 @@
 {
   stdenv,
-  fetchurl,
   dockerTools,
   runCommand,
   libarchive,
   skopeo,
-  xz,
   version,
   src,
   updateScript,
 }:
 let
-  # Keep Node 24's native-addon ABI while applying the Node2Shell security fix.
-  nodeVersion = "24.22.1";
   # Select the binaries for where the image will run, including cross builds.
-  # Nix, Docker, Node and Ubiquiti use different names for the same platform.
+  # Nix, Docker and Ubiquiti use different names for the same platform.
   platform =
     {
       x86_64-linux = {
         architecture = "amd64";
         firmwarePlatform = "linux-x64";
-        nodeArch = "x64";
-        nodeHash = "sha256-bBcqmrZxj3uAH7WnvUhq8u5eMnWAhqBLhPzOKqdwleY=";
       };
       aarch64-linux = {
         architecture = "arm64";
         firmwarePlatform = "arm64";
-        nodeArch = "arm64";
-        nodeHash = "sha256-26v3ocv5R+YFn/rSwnuABB25feoeVTtir97n8T/KM24=";
       };
     }
     .${stdenv.hostPlatform.system};
   inherit (platform) architecture;
-  # Replace the vendor application's /usr/bin/node24 without changing its ABI.
-  node = fetchurl {
-    url = "https://nodejs.org/dist/v${nodeVersion}/node-v${nodeVersion}-linux-${platform.nodeArch}.tar.xz";
-    hash = platform.nodeHash;
-  };
-
   # Keep the vendor layers intact, including owners, modes and whiteouts.
   # Only the outer OCI layout is extracted. --no-same-owner ignores ownership
   # of those manifest/blob files, without changing owners inside image layers.
@@ -61,23 +47,10 @@ let
         gzip -n < image.tar > "$out/image.tar.gz"
       '';
 
-  # These files belong to root; vendor application files stay in the base layers.
-  # Keep the official Node binary's vendor-compatible loader and library paths;
-  # patching it against the build machine's Nix libraries would change the runtime.
-  patches =
-    runCommand "unifi-os-patches-${architecture}"
-      {
-        nativeBuildInputs = [ xz ];
-      }
-      ''
-        mkdir -p "$out/usr/bin" "$out/usr/share/doc/node24" "$out/usr/local/bin" \
-          "$out/etc/systemd/system/unifi.service.d" node
-        tar -xf ${node} -C node --strip-components=1
-        install -m 0755 node/bin/node "$out/usr/bin/node24"
-        install -m 0644 node/LICENSE "$out/usr/share/doc/node24/LICENSE"
-        install -m 0755 ${./container-start.sh} "$out/usr/local/bin/container-start"
-        install -m 0644 ${./unifi-java.conf} "$out/etc/systemd/system/unifi.service.d/java.conf"
-      '';
+  patches = runCommand "unifi-os-patches-${architecture}" { } ''
+    mkdir -p "$out/usr/local/bin"
+    install -m 0755 ${./container-start.sh} "$out/usr/local/bin/container-start"
+  '';
 in
 (dockerTools.buildImage {
   name = "unifi-os";

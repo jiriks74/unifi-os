@@ -43,10 +43,6 @@ in
   tag = "${version}-${architecture}";
   inherit architecture;
   copyToRoot = helper;
-  extraCommands = ''
-    mkdir -m 1777 tmp
-    ln -s /dev/stdout tmp/uos-discovery-client.log
-  '';
   created = "2026-11-30T19:00:00Z";
   config = {
     Entrypoint = [ "/bin/uos-discovery" ];
